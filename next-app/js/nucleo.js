@@ -418,6 +418,14 @@ function hasServingAccess(user = currentUser) {
   return user.role === "jovem" && hasCompletedRequiredJourney(user.id);
 }
 
+// Liderança, coordenadores, pastor e missionária não precisam da Jornada da Vida
+// (certificados) para servir: o perfil deles mostra o acesso no lugar das conquistas.
+function isJourneyExempt(user = currentUser) {
+  if (!user) return false;
+  if (["lider", "sublider", "pastor", "missionaria", "admin"].includes(user.role)) return true;
+  return user.id === currentUser?.id && Boolean(getMinistryAccess().level);
+}
+
 function allowedViews() {
   const base = new Set(permissionsByRole[currentUser.role] || permissionsByRole.jovem);
   const { level } = getMinistryAccess();

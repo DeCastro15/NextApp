@@ -860,6 +860,43 @@ function renderPerfil() {
   if (nameEl) nameEl.textContent = profile.name || currentUser.name;
   if (metaEl) metaEl.textContent = `${profile.city || 'AD Fonte de Vida'} · ${roleLabels[currentUser.role] || 'Jovem'}`;
 
-  renderJourney();
+  const exempt = isJourneyExempt();
+  document.getElementById('journeySection')?.classList.toggle('hidden', exempt);
+  document.getElementById('perfilAccess')?.classList.toggle('hidden', !exempt);
+  if (exempt) renderPerfilAccess(card);
+  else {
+    const eyebrow = card.querySelector('.eyebrow');
+    if (eyebrow) eyebrow.textContent = 'Membro Next';
+    renderJourney();
+  }
+}
+
+// Perfil da liderança/coordenação/pastoral: nível de acesso, equipes e atalhos.
+function renderPerfilAccess(card) {
+  const { level, coordIds } = getMinistryAccess();
+  const role = roleLabels[currentUser.role] || 'Liderança';
+  const all = getCoordinations();
+  const info = {
+    geral:       { title: 'Liderança geral', eyebrow: 'Liderança Next', text: 'Você acompanha e edita todas as equipes do Next.', teams: all.map(c => c.id) },
+    pastoral:    { title: 'Pastoral', eyebrow: 'Pastoral Next', text: 'Você acompanha todas as equipes do Next (somente consulta).', teams: all.map(c => c.id) },
+    coordenacao: { title: 'Coordenação', eyebrow: 'Coordenação Next', text: coordIds.length > 1 ? 'Você coordena as equipes abaixo.' : 'Você coordena a equipe abaixo.', teams: coordIds },
+  }[level] || { title: role, eyebrow: 'Liderança Next', text: 'Você faz parte da liderança do Next.', teams: [] };
+
+  const eyebrow = card.querySelector('.eyebrow');
+  if (eyebrow) eyebrow.textContent = info.eyebrow;
+  document.getElementById('perfilAccessTitle').textContent = info.title;
+  document.getElementById('perfilAccessText').textContent =
+    `${info.text} A Jornada da Vida e o envio de certificados não são exigidos para o seu perfil.`;
+  document.getElementById('perfilAccessTeams').innerHTML = info.teams
+    .map(id => `<span class="small-badge">${escapeHtml(coordName(id))}</span>`).join('');
+
+  const links = [
+    ['servos', '👥 Área dos Servos'], ['escalas', '📅 Montar escalas'], ['gestao', canManage() ? '⚙️ Gestão' : '⚙️ Gerir equipe'],
+    ['mensagens', '✉️ Mensagens'], ['configuracoes', '✏️ Editar perfil'],
+  ].filter(([view]) => canView(view));
+  const box = document.getElementById('perfilAccessLinks');
+  box.innerHTML = links.map(([view, label]) =>
+    `<button class="ghost-button" type="button" data-go="${view}">${label}</button>`).join('');
+  box.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.go)));
 }
 

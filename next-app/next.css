@@ -3153,3 +3153,12 @@ body.dark-mode .view-switch-btn:not(.active) { color: #c9d6f2; }
   .view-switch { display: flex; width: 100%; }
   .view-switch-btn { flex: 1 1 0; padding: 8px 6px; font-size: 0.8rem; }
 }
+
+/* Perfil da liderança: acesso no lugar da Jornada da Vida */
+.profile-access { gap: 14px; margin-top: 18px; }
+.profile-access h3 { margin: 2px 0 6px; font-size: 1.15rem; }
+.profile-access-text { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.profile-access-teams { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-access-teams:empty { display: none; }
+.profile-access-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-access-links .ghost-button { flex: 1 1 160px; min-height: 42px; }
