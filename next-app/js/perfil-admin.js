@@ -22,6 +22,17 @@ function getProfileInitials(name) {
   return initials(name || currentUser.name);
 }
 
+// Foto exibida do usuário atual: a enviada no perfil ou, só para contas de liderança,
+// a foto fixa da pasta assets/leaders (um jovem com nome parecido, ex.: "Davi de Castro",
+// não herda a foto de um líder).
+function getEffectivePhoto(profile) {
+  if (profile?.photo) return profile.photo;
+  const isLeaderAccount = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
+  if (!isLeaderAccount) return "";
+  return leaderPhotos[currentUser.name] ||
+    leaderPhotos[leaderNames.find(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()))] || "";
+}
+
 function applyProfile(profile) {
   const name = profile.name || currentUser.name || "Jovem Next";
   const age = profile.age ? `${profile.age} anos` : "13 a 17 anos";
@@ -29,10 +40,7 @@ function applyProfile(profile) {
   const shortName = getProfileInitials(name);
   // Foto fixa da pasta assets/leaders só para contas de liderança; um jovem com nome
   // parecido (ex.: "Davi de Castro") não herda a foto de um líder.
-  const isLeaderAccount = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-  const mappedPhoto = isLeaderAccount ? (leaderPhotos[currentUser.name] ||
-    leaderPhotos[leaderNames.find(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()))]) : "";
-  const effectivePhoto = profile.photo || mappedPhoto || "";
+  const effectivePhoto = getEffectivePhoto(profile);
   const settingsAvatar = document.querySelector("#settingsAvatar");
   const profilePill = document.querySelector(".profile-pill");
 
@@ -294,13 +302,13 @@ function renderCellWeekPanel() {
     let actionHtml  = '';
 
     if (alreadyDone) {
-      statusBadge = `<span class="small-badge" style="background:rgba(16,185,129,0.12);color:#065f46;border:1px solid rgba(16,185,129,0.3);">✓ Confirmada</span>`;
+      statusBadge = `<span class="small-badge badge-ok">✓ Confirmada</span>`;
       actionHtml  = `<p style="font-size:0.82rem;color:var(--muted);margin-top:6px;">Próxima: ${dateLabel}</p>`;
     } else if (isBlocked) {
-      statusBadge = `<span class="small-badge" style="background:rgba(220,38,38,0.1);color:#b91c1c;border:1px solid rgba(220,38,38,0.2);">Bloqueada</span>`;
+      statusBadge = `<span class="small-badge badge-blocked">Bloqueada</span>`;
       actionHtml  = `<p style="font-size:0.82rem;color:var(--muted);margin-top:6px;">Confirme a semana atual para desbloquear a próxima.</p>`;
     } else {
-      statusBadge = `<span class="small-badge" style="background:rgba(251,191,36,0.12);color:#b45309;border:1px solid rgba(251,191,36,0.3);">Pendente</span>`;
+      statusBadge = `<span class="small-badge badge-pending">Pendente</span>`;
       actionHtml  = `
         <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Próximo encontro: <strong>${dateLabel}</strong></p>
         <button class="primary-button compact btn-confirm-cell-week" data-cell-id="${cell.id}" type="button"
@@ -416,7 +424,7 @@ function renderCellPendingList() {
               ${escapeHtml(item.cellName)} · ${escapeHtml(item.userCity || "Cidade não informada")}
             </span>
           </div>
-          <span class="small-badge" style="background:rgba(251,191,36,0.12);color:#b45309;border:1px solid rgba(251,191,36,0.3);">
+          <span class="small-badge badge-pending">
             Pendente
           </span>
         </div>

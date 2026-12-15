@@ -844,8 +844,9 @@ function renderPerfil() {
   const metaEl  = document.getElementById('perfilMeta');
 
   if (avatar) {
-    if (profile.photo) {
-      avatar.style.backgroundImage = `url(${profile.photo})`;
+    const photo = getEffectivePhoto(profile);
+    if (photo) {
+      avatar.style.backgroundImage = `url("${photo}")`;
       avatar.style.backgroundSize  = 'cover';
       avatar.style.backgroundPosition = 'center';
       avatar.textContent = '';

@@ -3074,3 +3074,26 @@ body.dark-mode {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 html { scroll-behavior: smooth; }
+
+/* ═══════════════════════════════════════════════════
+   AJUSTES · modo escuro e alinhamentos
+   ═══════════════════════════════════════════════════ */
+
+/* BibleRats: no escuro, --ink é claro; o botão "Postar" usa o azul da marca */
+body.dark-mode .br-my-avatar { background: var(--blue) !important; }
+
+/* Selos de status (confirmação de células) com contraste nos dois temas */
+.badge-ok      { background: rgba(16,185,129,0.12); color: #065f46; border: 1px solid rgba(16,185,129,0.3); }
+.badge-blocked { background: rgba(220,38,38,0.1);   color: #b91c1c; border: 1px solid rgba(220,38,38,0.2); }
+.badge-pending { background: rgba(251,191,36,0.12); color: #b45309; border: 1px solid rgba(251,191,36,0.3); }
+body.dark-mode .badge-ok      { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(52,211,153,0.4); }
+body.dark-mode .badge-blocked { background: rgba(239,68,68,0.16);  color: #fca5a5; border-color: rgba(248,113,113,0.4); }
+body.dark-mode .badge-pending { background: rgba(251,191,36,0.16); color: #fcd34d; border-color: rgba(251,191,36,0.45); }
+
+/* Área dos Servos: no escuro, todas as abas em branco */
+body.dark-mode #servosTabBar .servos-tab,
+body.dark-mode #servosTabBar .servos-tab:hover:not(.active) { color: #fff; }
+
+/* Configurações: "Meu perfil" alinhado ao topo do quadro de dados
+   (o sticky não funciona dentro do layout com overflow e só deslocava o card) */
+.settings-preview { position: static; top: auto; }

@@ -97,10 +97,10 @@ function renderBRStories() {
       display:flex; flex-direction:column; align-items:center; gap:5px;
       background:none; border:none; cursor:pointer; flex-shrink:0;">
       <div style="position:relative;">
-        <div style="
+        <div class="br-my-avatar" style="
           width:52px; height:52px; border-radius:50%; ${myRing}
           background:var(--ink); color:#fff; display:grid; place-items:center;
-          font-family:'Syne',sans-serif; font-weight:900; font-size:0.9rem;
+          font-family:var(--font-body); font-weight:800; font-size:0.9rem;
           box-shadow:0 2px 8px rgba(0,0,0,0.15);">
           ${iPosted ? '✓' : '+'}
         </div>
@@ -132,7 +132,7 @@ function renderBRStories() {
               ${post?.photo
                 ? `<img src="${escapeHtml(post.photo)}" style="width:100%;height:100%;object-fit:cover;" alt="" />`
                 : `<div style="width:100%;height:100%;background:var(--ink);display:grid;place-items:center;
-                             font-family:'Syne',sans-serif;font-weight:900;font-size:0.9rem;color:#fff;">
+                             font-family:var(--font-body);font-weight:800;font-size:0.9rem;color:#fff;">
                      ${escapeHtml(initials(u.name))}
                    </div>`
               }
@@ -221,7 +221,7 @@ function renderBRFeed() {
           <article style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:0 2px 12px rgba(13,17,23,0.05);transition:transform 200ms,box-shadow 200ms;" onmouseenter="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,0.1)'" onmouseleave="this.style.transform='';this.style.boxShadow='0 2px 12px rgba(13,17,23,0.05)'">
             <!-- Header do post -->
             <div style="display:flex;align-items:center;gap:10px;padding:12px 14px 10px;">
-              <div style="width:40px;height:40px;border-radius:50%;flex-shrink:0;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:'Syne',sans-serif;font-weight:900;font-size:0.82rem;overflow:hidden;border:2px solid var(--line);">
+              <div style="width:40px;height:40px;border-radius:50%;flex-shrink:0;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:var(--font-body);font-weight:900;font-size:0.82rem;overflow:hidden;border:2px solid var(--line);">
                 ${post.userPhoto ? `<img src="${escapeHtml(post.userPhoto)}" style="width:100%;height:100%;object-fit:cover;" alt="" />` : escapeHtml(initials(post.userName))}
               </div>
               <div style="flex:1;min-width:0;">
@@ -428,15 +428,15 @@ function renderBRStreakBoard() {
     <!-- My stats -->
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;">
       <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.6rem;font-weight:900;font-family:'Syne',sans-serif;color:var(--blue);">${myStreak}</p>
+        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:var(--blue);">${myStreak}</p>
         <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">🔥 Sequência</p>
       </div>
       <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.6rem;font-weight:900;font-family:'Syne',sans-serif;color:#8b5cf6;">${myWeek}</p>
+        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:#8b5cf6;">${myWeek}</p>
         <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">📅 Esta semana</p>
       </div>
       <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.6rem;font-weight:900;font-family:'Syne',sans-serif;color:#10b981;">${myMonth}</p>
+        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:#10b981;">${myMonth}</p>
         <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">🗓️ Este mês</p>
       </div>
     </div>
