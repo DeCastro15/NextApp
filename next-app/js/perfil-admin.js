@@ -368,14 +368,24 @@ function renderPendingAccounts() {
   const root = document.getElementById('pendingAccounts');
   if (!root || !canManage()) return;
   const pending = getUsers().filter(u => !isApprovedAccount(u));
-  root.innerHTML = '<h3>Novos cadastros</h3>' + (pending.map(u => `
+  // LGPD (art. 14): menor de 18 anos só é aprovado depois da autorização do responsável.
+  const status = u => {
+    const minor = isMinorUser(u);
+    if (minor === null) return { note: 'Idade não informada: confira antes de aprovar.', blocked: false };
+    if (!minor || hasGuardianConsent(u)) return { note: minor ? 'Menor de idade · autorizado pelo responsável' : '', blocked: false };
+    return { blocked: true, note: u.guardianState === 'confirmed'
+      ? 'Menor de idade · aguardando a autorização do responsável'
+      : 'Menor de idade · confirme antes o vínculo com o responsável' };
+  };
+  root.innerHTML = '<h3>Novos cadastros</h3>' + (pending.map(u => { const st = status(u); return `
     <article class="ficha-readonly" data-id="${escapeHtml(u.id)}">
       <strong>${escapeHtml(u.name)}</strong>
       <span>${escapeHtml([u.email, u.city].filter(Boolean).join(' · '))}</span>
-      <div><button class="ficha-chip" type="button" data-approve>Aprovar</button></div>
-    </article>`).join('') || '<p class="safety-note">Nenhum cadastro aguardando aprovação.</p>');
+      ${st.note ? `<span class="small-badge ${st.blocked ? 'badge-pending' : 'badge-ok'}">${st.note}</span>` : ''}
+      <div><button class="ficha-chip" type="button" data-approve ${st.blocked ? 'disabled' : ''}>Aprovar</button></div>
+    </article>`; }).join('') || '<p class="safety-note">Nenhum cadastro aguardando aprovação.</p>');
   root.onclick = e => {
-    const id = e.target.closest('[data-approve]') && e.target.closest('article')?.dataset.id;
+    const id = e.target.closest('[data-approve]:not([disabled])') && e.target.closest('article')?.dataset.id;
     if (!id || !canManage()) return;
     saveItem('next_users', { id, approved: true, approvedAt: Date.now(), approvedBy: currentUser.name });
     toast('Cadastro aprovado.', 'success');
@@ -390,6 +400,7 @@ function renderAdminLists() {
   if (!canManage()) return;
   renderGuardians();
   renderPendingAccounts();
+  renderDeletionRequests();
   renderEventAudienceOptions();
   renderPrayerAdminList();
   renderCellPendingList();

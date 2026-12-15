@@ -73,6 +73,7 @@ async function boot() {
     () => { if (typeof renderAdminLists === 'function') renderAdminLists(); },
     () => fillProfileForm(getProfileFromStorage()),
     renderPerfil,
+    renderPrivacyPanel, renderGuardianConsents,
   ];
   for (const fn of renders) {
     try { fn(); } catch (e) { console.error('[boot render]', fn.name || fn.toString().slice(0,40), e); }

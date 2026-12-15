@@ -218,7 +218,7 @@ function renderBRFeed() {
       <!-- Posts of this day -->
       <div style="display:grid;gap:14px;">
         ${group.posts.map(post => `
-          <article style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:0 2px 12px rgba(13,17,23,0.05);transition:transform 200ms,box-shadow 200ms;" onmouseenter="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,0.1)'" onmouseleave="this.style.transform='';this.style.boxShadow='0 2px 12px rgba(13,17,23,0.05)'">
+          <article style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:0 2px 12px rgba(13,17,23,0.05);transition:transform 200ms,box-shadow 200ms;" class="br-card">
             <!-- Header do post -->
             <div style="display:flex;align-items:center;gap:10px;padding:12px 14px 10px;">
               <div style="width:40px;height:40px;border-radius:50%;flex-shrink:0;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:var(--font-body);font-weight:900;font-size:0.82rem;overflow:hidden;border:2px solid var(--line);">
@@ -228,17 +228,17 @@ function renderBRFeed() {
                 <strong style="font-size:0.90rem;display:block;line-height:1.2;">${escapeHtml(post.userName)}</strong>
                 <span style="font-size:0.74rem;color:var(--muted);">${brRelativeTime(post.createdAt)}</span>
               </div>
-              ${canManage() ? `<button type="button" data-br-delete="${post.id}" style="background:none;border:1px solid var(--line);cursor:pointer;color:var(--muted);font-size:0.76rem;padding:3px 8px;border-radius:6px;transition:all 150ms;" onmouseenter="this.style.background='#fef2f2';this.style.color='#dc2626'" onmouseleave="this.style.background='none';this.style.color='var(--muted)'">Remover</button>` : ''}
+              ${canManage() ? `<button type="button" data-br-delete="${post.id}" style="background:none;border:1px solid var(--line);cursor:pointer;color:var(--muted);font-size:0.76rem;padding:3px 8px;border-radius:6px;transition:all 150ms;" class="br-delete">Remover</button>` : ''}
             </div>
             <!-- Foto -->
-            ${post.photo ? `<div style="background:#000;cursor:zoom-in;overflow:hidden;" data-br-lightbox="${escapeHtml(post.photo)}"><img src="${escapeHtml(post.photo)}" alt="Post de ${escapeHtml(post.userName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;transition:transform 300ms;" onmouseenter="this.style.transform='scale(1.02)'" onmouseleave="this.style.transform=''" /></div>` : ''}
+            ${post.photo ? `<div style="background:#000;cursor:zoom-in;overflow:hidden;" data-br-lightbox="${escapeHtml(post.photo)}"><img src="${escapeHtml(post.photo)}" alt="Post de ${escapeHtml(post.userName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;transition:transform 300ms;" class="br-photo" /></div>` : ''}
             <!-- Caption + versículo -->
             <div style="padding:12px 14px 14px;display:grid;gap:6px;">
               ${post.caption ? `<p style="margin:0;font-size:0.92rem;line-height:1.55;color:var(--ink);"><strong>${escapeHtml(post.userName.split(' ')[0])}</strong> ${escapeHtml(post.caption)}</p>` : ''}
               ${post.verse ? `<p style="margin:0;font-size:0.80rem;color:var(--blue);font-weight:700;padding:6px 10px;background:rgba(47,115,248,0.07);border-radius:6px;border-left:3px solid var(--blue);">📖 ${escapeHtml(post.verse)}</p>` : ''}
               <!-- Curtidas -->
               <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
-                <button type="button" data-br-like="${post.id}" style="background:none;border:none;cursor:pointer;padding:4px 8px;font-size:1.1rem;line-height:1;display:flex;align-items:center;gap:4px;border-radius:8px;transition:background 150ms;" onmouseenter="this.style.background='var(--soft)'" onmouseleave="this.style.background='none'">
+                <button type="button" data-br-like="${post.id}" style="background:none;border:none;cursor:pointer;padding:4px 8px;font-size:1.1rem;line-height:1;display:flex;align-items:center;gap:4px;border-radius:8px;transition:background 150ms;" class="br-like">
                   ${(post.likes || []).includes(currentUser.id) ? '🔥' : '🤍'}
                   <span style="font-size:0.80rem;font-weight:700;color:var(--muted);">${(post.likes || []).length || ''}</span>
                 </button>
@@ -380,9 +380,9 @@ function bindBREvents() {
     renderBRStories();
   });
 
-  // Fechar lightbox ao clicar fora
-  document.getElementById('brLightbox')?.addEventListener('click', function(e) {
-    if (e.target === this) this.style.display = 'none';
+  // Fechar lightbox com um clique (na foto ou fora dela)
+  document.getElementById('brLightbox')?.addEventListener('click', function() {
+    this.style.display = 'none';
   });
 }
 

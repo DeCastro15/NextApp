@@ -1,13 +1,20 @@
 // Arquivos do próprio site: rede primeiro (sempre a versão publicada mais nova) e
 // cache só como reserva offline. Por isso não é mais preciso trocar a versão a cada deploy;
 // mude CACHE apenas se a lista ASSETS mudar.
-const CACHE = 'next-v6';
+const CACHE = 'next-v7';
 const ASSETS = [
   './',
   './index.html',
   './next.html',
   './reset-password.html',
+  './politica.html',
   './next.css',
+  './login.js',
+  './login-mobile.js',
+  './reset-password.js',
+  './sw-register.js',
+  './js/celulas-dados.js',
+  './js/privacidade.js',
   './js/nucleo.js',
   './js/celulas.js',
   './js/conteudo.js',
@@ -29,8 +36,8 @@ const ASSETS = [
   './manifest.json',
   './assets/next-logo.svg',
   'https://fonts.googleapis.com/css2?family=Syne:wght@700;800;900&family=DM+Sans:wght@400;500;700&display=swap',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js',
+  'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
 ];
 
 self.addEventListener('install', event => {

@@ -887,6 +887,7 @@ function maybeShowWelcome() {
     WELCOME_VERSES[Math.floor(Math.random() * WELCOME_VERSES.length)];
 
   modal.style.display = 'grid';
+  document.getElementById('welcomeClose')?.addEventListener('click', () => { modal.style.display = 'none'; }, { once: true });
 }
 
 function renderFeed() {

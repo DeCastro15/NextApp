@@ -182,7 +182,8 @@ function openPlaylistModal(item) {
           text-decoration:none;letter-spacing:0.02em;
           box-shadow:0 8px 24px ${color}55;
           transition:transform 150ms,box-shadow 150ms;
-          " onmouseenter="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 32px ${color}66'" onmouseleave="this.style.transform='';this.style.boxShadow='0 8px 24px ${color}55'">
+          --hover-shadow:0 12px 32px ${color}66;
+          " class="hover-lift hover-glow">
           🎵 ${actionLabel}
         </a>
       </div>
@@ -251,7 +252,7 @@ function openPlanModal(item) {
           width:100%;min-height:50px;border-radius:12px;border:none;background:${color};
           color:#fff;font-family:'Syne',sans-serif;font-weight:900;font-size:0.95rem;cursor:pointer;
           box-shadow:0 8px 24px ${color}55;letter-spacing:0.02em;transition:transform 150ms;
-          " onmouseenter="this.style.transform='translateY(-2px)'" onmouseleave="this.style.transform=''">
+          " class="hover-lift">
           📖 Iniciar Plano
         </button>
       </div>
@@ -705,8 +706,9 @@ function renderCultStatus() {
     controlsContainer.style.display = "grid";
     controlsContainer.innerHTML = `<p class="eyebrow" style="text-align: center;">Painel de Controle</p>` + 
       cultStages.map((stage) => `
-        <button class="status-option ${stage === status ? "active" : ""}" type="button" data-stage="${stage}">
-          Marcar como: ${stage === "inativo" ? "Inativo" : stage}
+        <button class="status-option ${stage === status ? "active" : ""}" type="button" data-stage="${stage}"
+          aria-label="Marcar como: ${stage === "inativo" ? "Inativo" : stage}" aria-pressed="${stage === status}">
+          ${stage === "inativo" ? "Inativo" : stage}
         </button>
       `).join("");
   } else {

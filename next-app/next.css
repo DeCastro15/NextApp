@@ -3162,3 +3162,21 @@ body.dark-mode .view-switch-btn:not(.active) { color: #c9d6f2; }
 .profile-access-teams:empty { display: none; }
 .profile-access-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-access-links .ghost-button { flex: 1 1 160px; min-height: 42px; }
+
+/* Efeitos de passar o mouse (antes feitos com onmouseenter no HTML; agora em CSS por causa da CSP) */
+.br-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.1) !important; }
+.br-delete:hover { background: #fef2f2 !important; color: #dc2626 !important; }
+.br-photo:hover { transform: scale(1.02); }
+.br-like:hover { background: var(--soft) !important; }
+.hover-lift:hover { transform: translateY(-2px); }
+.hover-glow:hover { box-shadow: var(--hover-shadow) !important; }
+
+/* Privacidade e dados (Configurações) e autorização do responsável (Início) */
+.privacy-panel { margin-top: 18px; }
+@media (min-width: 981px) { .settings-layout > .privacy-panel { grid-column: 2; margin-top: 0; } }
+#guardianConsents { margin: 0 0 18px; }
+.ghost-button.danger, .ficha-chip.danger { color: #dc2626; border-color: rgba(220,38,38,0.35); }
+.ghost-button.danger:hover, .ficha-chip.danger:hover { background: rgba(220,38,38,0.08); }
+body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: #fca5a5; }
+.ficha-chip[disabled] { opacity: 0.5; cursor: not-allowed; }
+#pendingAccounts .small-badge { justify-self: start; white-space: normal; }
