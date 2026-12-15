@@ -395,6 +395,13 @@ function hasTeam(user = currentUser) {
   return !!user.hasServo && servantCoordIds(user).length > 0;
 }
 
+// Conta aprovada: vê a lista completa de pessoas (o servidor aplica a mesma regra).
+function isApprovedAccount(user = currentUser) {
+  return USE_MOCK_DB || ['lider', 'sublider', 'pastor', 'missionaria', 'admin'].includes(user.role)
+    || !!user.approved || !!user.ministryAccess
+    || (user.servoType || []).length > 0;
+}
+
 function canManageAll() {
   return ["pastor", "missionaria", "admin"].includes(currentUser.role);
 }
@@ -863,10 +870,10 @@ function renderFeed() {
     .map(
       (item) => `
         <article class="feed-card">
-          <span class="feed-tag">${item.tag || "Aviso"}</span>
+          <span class="feed-tag">${escapeHtml(item.tag || "Aviso")}</span>
           <div>
-            <h3>${item.title}</h3>
-            <p>${item.text}</p>
+            <h3>${escapeHtml(item.title)}</h3>
+            <p>${escapeHtml(item.text)}</p>
           </div>
           <span class="feed-time">${item.time || formatTimeAgo(item.createdAt)}</span>
         </article>
@@ -914,7 +921,7 @@ function renderBirthdays() {
           ${upcoming.map(u => {
             const [, month, day] = u.birthday.split('-').map(Number);
             const isToday = Number(day) === todayDay && Number(month) === todayMonth;
-            return `${u.name.split(' ')[0]}${isToday ? ' 🎉' : ` (dia ${day})`}`;
+            return `${escapeHtml(u.name.split(' ')[0])}${isToday ? ' 🎉' : ` (dia ${day})`}`;
           }).join(' · ')}
         </p>
       </div>
@@ -1042,8 +1049,8 @@ function renderCalendar() {
             <button class="agenda-card ${index === 0 ? "active" : ""}" type="button" data-agenda-index="${index}" data-day="${item.date}">
               <div class="agenda-date">${item.date}</div>
               <div>
-                <h3>${item.title}</h3>
-                <p>${item.weekDay || weekDayForDate(item.date)} as ${item.time || "--"} · ${item.text || item.detail || ""}</p>
+                <h3>${escapeHtml(item.title)}</h3>
+                <p>${item.weekDay || weekDayForDate(item.date)} as ${escapeHtml(item.time || "--")} · ${escapeHtml(item.text || item.detail || "")}</p>
               </div>
               <span class="agenda-audience">${formatAudience(item.audience)}</span>
             </button>
@@ -1102,12 +1109,12 @@ function renderAgendaDetail(index) {
 
   detail.innerHTML = `
     <p class="eyebrow">Detalhes do evento</p>
-    <h3>${item.title}</h3>
-    <p>${item.detail || item.text}</p>
+    <h3>${escapeHtml(item.title)}</h3>
+    <p>${escapeHtml(item.detail || item.text)}</p>
     <div class="agenda-detail-meta">
       <span class="small-badge">${item.weekDay || weekDayForDate(item.date)}, dia ${item.date}</span>
-      <span class="small-badge">${item.time || "--"}</span>
-      <span class="small-badge">${item.location || "AD Fonte de Vida"}</span>
+      <span class="small-badge">${escapeHtml(item.time || "--")}</span>
+      <span class="small-badge">${escapeHtml(item.location || "AD Fonte de Vida")}</span>
       <span class="small-badge">${formatAudience(item.audience)}</span>
     </div>
     ${cellActionHtml}

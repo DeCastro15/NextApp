@@ -200,6 +200,7 @@
         </header>
 
         <section class="view active" id="home" data-title="Início">
+          <p class="safety-note" id="approvalNotice" hidden>⏳ Seu cadastro está aguardando a aprovação da liderança. Até lá, você vê apenas a liderança na lista de pessoas.</p>
           <div class="hero-panel">
             <div class="hero-copy">
               <p class="eyebrow">Próximo encontro</p>
@@ -1202,6 +1203,7 @@
 
           <div class="admin-grid">
 <article class="panel-form" id="guardianRequests"></article>
+            <article class="panel-form" id="pendingAccounts"></article>
             <form class="panel-form" id="postForm">
               <h3>Aviso no feed</h3>
               <label>
@@ -1356,7 +1358,7 @@
                   Responsável
                   <input type="text" id="profileResponsible" name="responsavel" placeholder="Nome do responsável" />
                 </label>
-<div id="guardianFields"><label>Telefone do responsável<input id="guardianPhone" type="tel"></label><label>E-mail do responsável<input id="guardianEmail" type="email"></label><small id="guardianStatus"></small><label>Célula atual · <span id="cellCurrent"></span><select id="requestCell"></select></label></div>
+<div id="guardianFields"><label>Telefone do responsável<input id="guardianPhone" type="tel"></label><label>E-mail do responsável<input id="guardianEmail" type="email"></label><small id="guardianStatus"></small><label><span>Célula atual · <span id="cellCurrent"></span></span><select id="requestCell"></select></label></div>
                 <label>
                   Cidade
                   <select id="profileCity" name="cidade">

@@ -27,9 +27,11 @@ function applyProfile(profile) {
   const age = profile.age ? `${profile.age} anos` : "13 a 17 anos";
   const role = profile.role || roleLabels[currentUser.role] || "Membro Next";
   const shortName = getProfileInitials(name);
-  // Se não há foto salva mas o usuário é líder com foto mapeada, usa a foto do mapa
-  const mappedPhoto = leaderPhotos[currentUser.name] || 
-    leaderPhotos[leaderNames.find(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()))];
+  // Foto fixa da pasta assets/leaders só para contas de liderança; um jovem com nome
+  // parecido (ex.: "Davi de Castro") não herda a foto de um líder.
+  const isLeaderAccount = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
+  const mappedPhoto = isLeaderAccount ? (leaderPhotos[currentUser.name] ||
+    leaderPhotos[leaderNames.find(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()))]) : "";
   const effectivePhoto = profile.photo || mappedPhoto || "";
   const settingsAvatar = document.querySelector("#settingsAvatar");
   const profilePill = document.querySelector(".profile-pill");
@@ -59,7 +61,7 @@ function fillProfileForm(profile) {
   document.querySelector("#profileBirthday").value = profile.birthday || "";
   document.querySelector("#profilePhone").value = profile.phone || "";
   const youth=currentUser.role==='jovem';
-  elNext('guardianFields').style.display=youth?'grid':'none';
+  elNext('guardianFields').style.display=youth?'contents':'none';
   elNext('guardianPhone').value=profile.guardianPhone||'';
   elNext('guardianEmail').value=profile.guardianEmail||'';
   elNext('guardianStatus').textContent=({confirmed:'Vínculo confirmado',rejected:'Indicação recusada. Confira e altere os dados.',pending:'Aguardando confirmação da liderança'})[profile.guardianState]||'';
@@ -172,7 +174,7 @@ function renderServoOptions() {
   selectEl.innerHTML = jovens
     .map((user) => {
        const typeStr = user.hasServo ? ` - Ativo (${formatServoType(user.servoType)})` : "";
-       return `<option value="${user.id}">${user.name}${typeStr}</option>`;
+       return `<option value="${user.id}">${escapeHtml(user.name)}${typeStr}</option>`;
     })
     .join("");
   document.querySelectorAll(".servo-dept-check").forEach(c => {
@@ -223,14 +225,14 @@ function renderPrayerAdminList() {
     return `
       <article class="admin-list-item" style="gap: 10px;">
         <div style="display: flex; justify-content: space-between; align-items: start; gap: 8px;">
-          <strong>${displayName}</strong>
+          <strong>${escapeHtml(displayName)}</strong>
           <span class="small-badge">${prayer.wantsReply ? "Quer resposta" : "Sem resposta"}</span>
         </div>
-        <p>${prayer.text}</p>
+        <p>${escapeHtml(prayer.text)}</p>
         ${hasReply ? `
           <div style="background: rgba(47,115,248,0.07); border-left: 3px solid var(--blue); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 4px;">
             <span class="eyebrow" style="color: var(--blue);">Resposta da liderança</span>
-            <p style="margin: 4px 0 0; font-size: 0.9rem;">${prayer.reply}</p>
+            <p style="margin: 4px 0 0; font-size: 0.9rem;">${escapeHtml(prayer.reply)}</p>
           </div>
         ` : ""}
         ${canReply ? `
@@ -337,12 +339,12 @@ function renderApplicationsList() {
         <article class="admin-list-item" style="gap: 8px;">
           <div style="display: flex; justify-content: space-between; align-items: start;">
             <div>
-              <strong style="font-size: 1.05rem;">${app.userName}</strong>
+              <strong style="font-size: 1.05rem;">${escapeHtml(app.userName)}</strong>
               <span style="display: block; font-size: 0.8rem; color: var(--blue); font-weight: 800; text-transform: uppercase;">Deseja: ${escapeHtml(coordName(app.dept))}</span>
             </div>
             <span class="small-badge">${app.userAge}</span>
           </div>
-          <p style="font-size: 0.85rem;"><strong>Motivo:</strong> ${app.reason}</p>
+          <p style="font-size: 0.85rem;"><strong>Motivo:</strong> ${escapeHtml(app.reason)}</p>
           <p style="font-size: 0.85rem; margin-top: 0;"><strong>Batizado:</strong> ${app.isBaptized} | <strong>Fundamentos:</strong> ${app.hasFundamentals}</p>
           <div style="display: flex; gap: 8px; margin-top: 6px;">
             <button class="primary-button compact btn-approve-app" data-app-id="${app.id}" type="button" style="flex: 1; font-size: 0.8rem; min-height: 36px; padding: 0;">Adicionar à Equipe</button>
@@ -353,12 +355,33 @@ function renderApplicationsList() {
     : `<p class="safety-note">Nenhuma inscrição pendente no momento.</p>`;
 }
 
+// Novos cadastros: só depois da aprovação a pessoa vê a lista completa de jovens.
+function renderPendingAccounts() {
+  const root = document.getElementById('pendingAccounts');
+  if (!root || !canManage()) return;
+  const pending = getUsers().filter(u => !isApprovedAccount(u));
+  root.innerHTML = '<h3>Novos cadastros</h3>' + (pending.map(u => `
+    <article class="ficha-readonly" data-id="${escapeHtml(u.id)}">
+      <strong>${escapeHtml(u.name)}</strong>
+      <span>${escapeHtml([u.email, u.city].filter(Boolean).join(' · '))}</span>
+      <div><button class="ficha-chip" type="button" data-approve>Aprovar</button></div>
+    </article>`).join('') || '<p class="safety-note">Nenhum cadastro aguardando aprovação.</p>');
+  root.onclick = e => {
+    const id = e.target.closest('[data-approve]') && e.target.closest('article')?.dataset.id;
+    if (!id || !canManage()) return;
+    saveItem('next_users', { id, approved: true, approvedAt: Date.now(), approvedBy: currentUser.name });
+    toast('Cadastro aprovado.', 'success');
+    renderPendingAccounts();
+  };
+}
+
 function renderAdminLists() {
   if (!canSeeServantStatus()) return;
   renderServoOptions();
   renderApplicationsList();
   if (!canManage()) return;
   renderGuardians();
+  renderPendingAccounts();
   renderEventAudienceOptions();
   renderPrayerAdminList();
   renderCellPendingList();
@@ -390,7 +413,7 @@ function renderCellPendingList() {
           <div>
             <strong style="font-size:1.05rem;">${escapeHtml(item.userName)}</strong>
             <span style="display:block;font-size:0.8rem;color:var(--blue);font-weight:800;text-transform:uppercase;">
-              ${item.cellName} · ${item.userCity || "Cidade não informada"}
+              ${escapeHtml(item.cellName)} · ${escapeHtml(item.userCity || "Cidade não informada")}
             </span>
           </div>
           <span class="small-badge" style="background:rgba(251,191,36,0.12);color:#b45309;border:1px solid rgba(251,191,36,0.3);">
@@ -576,7 +599,7 @@ function renderMyPrayers() {
     const replyHtml = prayer.reply ? `
       <div style="background: rgba(47,115,248,0.07); border-left: 3px solid var(--blue); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 8px;">
         <span class="eyebrow" style="color: var(--blue); font-size: 0.7rem;">Resposta da liderança</span>
-        <p style="margin: 4px 0 0; font-size: 0.9rem; font-weight: 700; color: var(--ink);">${prayer.reply}</p>
+        <p style="margin: 4px 0 0; font-size: 0.9rem; font-weight: 700; color: var(--ink);">${escapeHtml(prayer.reply)}</p>
         <span style="font-size: 0.75rem; color: var(--muted);">— ${prayer.repliedBy || "Liderança"}</span>
       </div>
     ` : (prayer.wantsReply ? `<p style="font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-style: italic;">Aguardando resposta da liderança...</p>` : "");
@@ -593,7 +616,7 @@ function renderMyPrayers() {
 
     return `
       <article style="border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: var(--surface);">
-        <p style="margin: 0 0 6px; font-size: 0.9rem;">${prayer.text}</p>
+        <p style="margin: 0 0 6px; font-size: 0.9rem;">${escapeHtml(prayer.text)}</p>
         <span class="small-badge" style="font-size: 0.72rem;">${prayer.anonymous ? "Anônimo" : "Identificado"}</span>
         ${replyHtml}
         ${continuePromptHtml}

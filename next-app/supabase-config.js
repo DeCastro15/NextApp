@@ -5,11 +5,11 @@
  * 1. Acesse https://supabase.com e crie um novo projeto
  * 2. Em Settings > API, copie a Project URL e a anon key
  * 3. Cole os valores abaixo
- * 4. Mude USE_MOCK_DB para false
+ * 4. Deixe FORCE_MOCK_DB = false
  * 5. Execute o SQL em supabase-schema.sql no editor do Supabase
  * 6. Configure as RLS policies conforme necessário
  *
- * ENQUANTO USE_MOCK_DB = true: tudo fica no localStorage do navegador.
+ * COM FORCE_MOCK_DB = true (ou logado numa conta de teste): tudo fica no localStorage do navegador.
  */
 
 // ---------------------------------------------------------------------------
@@ -98,12 +98,30 @@ const SUPABASE_CONFIG = {
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzcWRzZnJ4eHlnaXlkbm9lb2pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1NzQ1MTcsImV4cCI6MjA5NTE1MDUxN30.vsXLMKQpI0lD-hkN-ohXVHAdxOzvFmkd_yjVsH7n4p4',
 };
 
-const USE_MOCK_DB = false; // true = modo de teste local (dados só no navegador)
+const FORCE_MOCK_DB = false; // true = tudo só no navegador, sem Supabase (desenvolvimento)
 
-// Tabelas da gestão ministerial guardadas no Supabase (formato { id, data }).
-// As demais coleções (chat, oração, posts...) continuam no navegador por enquanto.
+// Contas de teste (MOCK_USERS, senha next2025): entram em modo local, com dados só neste
+// navegador, sem tocar no Supabase. Contas reais continuam entrando pelo Supabase.
+// ⚠️ Versão final: mudar para false e apagar MOCK_USERS.
+const ALLOW_TEST_ACCOUNTS = true;
+
+const IS_TEST_SESSION = ALLOW_TEST_ACCOUNTS && (() => {
+  try { return JSON.parse(localStorage.getItem('next_session'))?.testAccount === true; } catch { return false; }
+})();
+const USE_MOCK_DB = FORCE_MOCK_DB || IS_TEST_SESSION; // true = dados locais nesta sessão
+
+// Tabelas guardadas no Supabase (formato { id, data }); o navegador guarda só uma cópia.
+// Gestão ministerial (supabase/schema.sql):
 const MINISTRY_TABLES = ['next_users', 'next_coordinations', 'next_servo_files', 'next_servo_reports',
   'next_scales', 'next_attendance', 'next_occurrences', 'next_servo_blocks', 'next_applications'];
+// Conteúdo compartilhado entre as pessoas (supabase/compartilhado.sql):
+const SHARED_TABLES = ['next_posts', 'next_events', 'next_products', 'next_playlists', 'next_planos',
+  'next_messages', 'next_prayers', 'next_group_messages', 'next_week_group_messages',
+  'next_biblerats_posts', 'next_cell_interests', 'next_checklist', 'next_journey_requests'];
+const CLOUD_TABLES = [...MINISTRY_TABLES, ...SHARED_TABLES];
+// Valores únicos (não listas), guardados na tabela next_settings com id = chave.
+const CLOUD_VALUES = ['next_cult_status', 'next_cell_week_confirmed'];
+const CLOUD_KEYS = [...CLOUD_TABLES, ...CLOUD_VALUES];
 
 // ---------------------------------------------------------------------------
 // NextAuth — autenticação (mock ou Supabase)
@@ -120,7 +138,7 @@ const NextAuth = (() => {
     if (!NextSecurity.isValidEmail(cleanEmail))       throw new Error('E-mail inválido.');
     if (!cleanPass || cleanPass.length < 6)           throw new Error('A senha deve ter ao menos 6 caracteres.');
 
-    if (USE_MOCK_DB) {
+    if (FORCE_MOCK_DB) {
       const storedUsers = NextDB.getAll('next_users');
       if (storedUsers.some(u => u.email === cleanEmail)) return null;
 
@@ -138,8 +156,9 @@ const NextAuth = (() => {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       return session;
     } else {
-      if (!supabaseClient) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
-      const { data, error } = await supabaseClient.auth.signUp({
+      const client = authClient();
+      if (!client) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
+      const { data, error } = await client.auth.signUp({
         email: cleanEmail, password: cleanPass, options: { data: { name: cleanName } },
       });
       if (error) {
@@ -149,8 +168,28 @@ const NextAuth = (() => {
       if (!data.session) {
         throw new Error('Conta criada! Confirme o cadastro pelo link enviado ao seu e-mail e depois entre.');
       }
+      switchDataMode('nuvem');
       return loadProfile(data.user);
     }
+  }
+
+  // Cliente para login/cadastro. Numa sessão de teste o app roda sem Supabase
+  // (supabaseClient = null); aqui ele é criado só para trocar para uma conta real.
+  let lazyClient = null;
+  function authClient() {
+    if (FORCE_MOCK_DB) return null;
+    if (supabaseClient) return supabaseClient;
+    if (!window.supabase) return null;
+    return (lazyClient ||= window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey));
+  }
+
+  // Dados de teste e dados reais usam as mesmas chaves no navegador:
+  // ao trocar de modo, apaga o cache ministerial do modo anterior.
+  const DATA_MODE_KEY = 'next_data_mode';
+  function switchDataMode(mode) {
+    if (localStorage.getItem(DATA_MODE_KEY) === mode) return;
+    CLOUD_KEYS.forEach((t) => localStorage.removeItem(t));
+    localStorage.setItem(DATA_MODE_KEY, mode);
   }
 
   const MOCK_USERS = [
@@ -201,38 +240,42 @@ const NextAuth = (() => {
       throw new Error('Senha inválida.');
     }
 
-    if (USE_MOCK_DB) {
+    if (FORCE_MOCK_DB || ALLOW_TEST_ACCOUNTS) {
       const storedUsers = NextDB.getAll('next_users');
-      const allUsers = storedUsers.length > 0 ? [...storedUsers, ...MOCK_USERS] : MOCK_USERS;
-
-      const user = allUsers.find(
+      const user = [...storedUsers, ...MOCK_USERS].find(
         (u) => u.email === cleanEmail && u.password === cleanPass
       );
-      if (!user) {
+      if (user) {
+        NextSecurity.clearAttempts();
+        try { await supabaseClient?.auth.signOut(); } catch { /* sem sessão real */ }
+        switchDataMode('teste');
+        const session = { ...user, testAccount: !FORCE_MOCK_DB };
+        delete session.password;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        return session;
+      }
+      if (FORCE_MOCK_DB) {
         NextSecurity.recordFailedAttempt();
         return null;
       }
-      NextSecurity.clearAttempts();
-      const session = { ...user };
-      delete session.password;
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      return session;
-    } else {
-      if (!supabaseClient) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
-      if (error) {
-        if (/confirm/i.test(error.message)) throw new Error('Confirme seu e-mail pelo link enviado antes de entrar.');
-        NextSecurity.recordFailedAttempt();
-        return null;
-      }
-      NextSecurity.clearAttempts();
-      return loadProfile(data.user);
     }
+
+    const client = authClient();
+    if (!client) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
+    const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+    if (error) {
+      if (/confirm/i.test(error.message)) throw new Error('Confirme seu e-mail pelo link enviado antes de entrar.');
+      NextSecurity.recordFailedAttempt();
+      return null;
+    }
+    NextSecurity.clearAttempts();
+    switchDataMode('nuvem');
+    return loadProfile(data.user);
   }
 
   // Lê o perfil do usuário autenticado e guarda como sessão local do app.
   async function loadProfile(authUser) {
-    const { data, error } = await supabaseClient.from('next_users').select('data').eq('id', authUser.id).single();
+    const { data, error } = await authClient().from('next_users').select('data').eq('id', authUser.id).single();
     if (error || !data) throw new Error('Perfil não encontrado. Fale com a liderança.');
     const session = { ...data.data, id: authUser.id, email: authUser.email };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -243,7 +286,7 @@ const NextAuth = (() => {
     try { await supabaseClient?.auth.signOut(); } catch { /* sai mesmo sem rede */ }
     localStorage.removeItem(SESSION_KEY);
     // Não deixa dados ministeriais de uma pessoa no aparelho para a próxima.
-    if (!USE_MOCK_DB) MINISTRY_TABLES.forEach((t) => localStorage.removeItem(t));
+    if (!USE_MOCK_DB) CLOUD_KEYS.forEach((t) => localStorage.removeItem(t));
     window.location.href = 'index.html?logout=1';
   }
 
@@ -253,12 +296,12 @@ const NextAuth = (() => {
   // Enquanto mock: comportamento aceitável — snooze some ao limpar cache.
   async function resetPassword(email) {
     // Modo mock: simula envio sem depender do Supabase
-    if (USE_MOCK_DB) {
+    if (FORCE_MOCK_DB) {
       console.info('[Mock] resetPassword chamado para:', email, '— simulando sucesso.');
       return { ok: true, mock: true };
     }
 
-    const client = supabaseClient;
+    const client = authClient();
 
     if (!client) {
       console.error("Supabase não está ligado.");
@@ -334,7 +377,7 @@ const NextDB = (() => {
     localStorage.setItem(collection, JSON.stringify(items));
 
     // O servidor mescla os campos enviados e aplica as regras de acesso.
-    if (supabaseClient && MINISTRY_TABLES.includes(collection)) {
+    if (supabaseClient && CLOUD_TABLES.includes(collection)) {
       // A foto de perfil vai para o Storage (campo photoPath); "photo" é só o link temporário local.
       const { photo, ...patch } = item;
       const cloudItem = collection === 'next_users' ? patch : item;
@@ -354,16 +397,26 @@ const NextDB = (() => {
   async function remove(collection, id) {
     const items = getAll(collection).filter((i) => i.id !== id);
     localStorage.setItem(collection, JSON.stringify(items));
-    if (supabaseClient && MINISTRY_TABLES.includes(collection)) {
+    if (supabaseClient && CLOUD_TABLES.includes(collection)) {
       const { error } = await supabaseClient.from(collection).delete().eq('id', id);
       if (error) reportCloudError(collection, error);
     }
   }
 
   // Baixa uma tabela ministerial (já filtrada pelas regras do servidor) para o navegador.
+  const BIBLERATS_DAYS = 30; // o feed mostra só o último mês
+
   async function pullTable(table) {
-    const { data, error } = await supabaseClient.from(table).select('id,data');
+    let query = supabaseClient.from(table).select('id,data');
+    if (table === 'next_biblerats_posts') {
+      query = query.gte('created_at', new Date(Date.now() - BIBLERATS_DAYS * 86400000).toISOString());
+    }
+    const { data, error } = await query;
     if (error) { console.warn(`Falha ao baixar ${table}:`, error.message); return; }
+    if (table === 'next_settings') {
+      data.forEach((r) => { if (CLOUD_VALUES.includes(r.id)) localStorage.setItem(r.id, JSON.stringify(r.data.value)); });
+      return;
+    }
     let rows = data.map((r) => ({ ...r.data, id: r.id }));
     if (table === 'next_users') {
       // Diretório (nome, foto, equipes) de todos + cadastro completo de quem a pessoa pode ver.
@@ -431,13 +484,17 @@ const NextDB = (() => {
     }
   }
 
-  function setValue(key, value) {
+  async function setValue(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
+    if (supabaseClient && CLOUD_VALUES.includes(key)) {
+      const { error } = await supabaseClient.rpc('nx_upsert', { p_table: 'next_settings', p_id: key, p_patch: { value } });
+      if (error) reportCloudError('next_settings', error);
+    }
   }
 
   async function syncFromCloud() {
     if (!supabaseClient) return;
-    await Promise.all(MINISTRY_TABLES.map(pullTable));
+    await Promise.all([...CLOUD_TABLES, 'next_settings'].map(pullTable));
   }
 
   return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto };
@@ -489,69 +546,73 @@ const NextDB = (() => {
     } catch (e) { console.warn('Migração de usuários ignorada:', e); }
   }
 
-  // Posts/avisos — repopula se não houver nenhum
-  const existingPosts = NextDB.getAll('next_posts');
-  if (!existingPosts.length) {
-    const posts = [
-      { id: 'p1', tag: 'Hoje',   title: 'Culto Next às 19h',    text: 'Chegue um pouco antes para sentar com a galera.', time: '2h', createdAt: Date.now() - 7200000   },
-      { id: 'p2', tag: 'Aviso',  title: 'Traga sua Bíblia',        text: 'A palavra de hoje vai ter leitura em grupo.',     time: '5h', createdAt: Date.now() - 18000000  },
-      { id: 'p3', tag: 'Evento', title: 'Noite do Amigo',          text: 'Convide alguém para o próximo sábado.',           time: '1d', createdAt: Date.now() - 86400000  },
-      { id: 'p4', tag: 'Servir', title: 'Inscrições para apoio',   text: 'Fale com um líder se quiser ajudar na recepção.', time: '2d', createdAt: Date.now() - 172800000 },
-    ];
-    localStorage.setItem('next_posts', JSON.stringify(posts));
-  }
-
-  // Eventos / Agenda — repopula se não houver eventos base (ignora eventos de célula)
-  const existingEvents = NextDB.getAll('next_events').filter(e => !e.isCellEvent);
-  if (!existingEvents.length) {
-    const now = new Date();
-    const yr = now.getFullYear();
-    const mo = now.getMonth();
-
-    function nextWeekday(targetDay) {
-      const today = new Date(yr, mo, now.getDate());
-      let diff = (targetDay - today.getDay() + 7) % 7 || 7;
-      const d = new Date(yr, mo, now.getDate() + diff);
-      return d.getMonth() !== mo ? null : d;
+  // Exemplos de avisos, agenda, loja e status do culto: só no modo teste.
+  // No modo real esses dados vêm do Supabase (e nunca são sobrescritos daqui).
+  if (USE_MOCK_DB) {
+    // Posts/avisos — repopula se não houver nenhum
+    const existingPosts = NextDB.getAll('next_posts');
+    if (!existingPosts.length) {
+      const posts = [
+        { id: 'p1', tag: 'Hoje',   title: 'Culto Next às 19h',    text: 'Chegue um pouco antes para sentar com a galera.', time: '2h', createdAt: Date.now() - 7200000   },
+        { id: 'p2', tag: 'Aviso',  title: 'Traga sua Bíblia',        text: 'A palavra de hoje vai ter leitura em grupo.',     time: '5h', createdAt: Date.now() - 18000000  },
+        { id: 'p3', tag: 'Evento', title: 'Noite do Amigo',          text: 'Convide alguém para o próximo sábado.',           time: '1d', createdAt: Date.now() - 86400000  },
+        { id: 'p4', tag: 'Servir', title: 'Inscrições para apoio',   text: 'Fale com um líder se quiser ajudar na recepção.', time: '2d', createdAt: Date.now() - 172800000 },
+      ];
+      localStorage.setItem('next_posts', JSON.stringify(posts));
     }
 
-    function fmtDay(d)     { return String(d.getDate()); }
-    function fmtMonth(d)   { return d.toLocaleDateString('pt-BR', { month: 'long' }); }
-    function fmtWeekday(d) { return d.toLocaleDateString('pt-BR', { weekday: 'long' }); }
+    // Eventos / Agenda — repopula se não houver eventos base (ignora eventos de célula)
+    const existingEvents = NextDB.getAll('next_events').filter(e => !e.isCellEvent);
+    if (!existingEvents.length) {
+      const now = new Date();
+      const yr = now.getFullYear();
+      const mo = now.getMonth();
 
-    const sab = nextWeekday(6);
-    const seg = nextWeekday(1);
-    const sex = nextWeekday(5);
-    const dom = nextWeekday(0);
-    const qua = nextWeekday(3);
+      function nextWeekday(targetDay) {
+        const today = new Date(yr, mo, now.getDate());
+        let diff = (targetDay - today.getDay() + 7) % 7 || 7;
+        const d = new Date(yr, mo, now.getDate() + diff);
+        return d.getMonth() !== mo ? null : d;
+      }
 
-    const events = [
-      sab && { id: 'e1', date: fmtDay(sab), month: fmtMonth(sab), weekDay: fmtWeekday(sab), time: '19h', title: 'Culto Next',                  text: 'Louvor, palavra e comunhão.',              detail: 'Encontro principal da juventude com louvor, palavra e comunhão.',         location: 'AD Fonte de Vida', audience: 'geral'          },
-      seg && { id: 'e2', date: fmtDay(seg), month: fmtMonth(seg), weekDay: fmtWeekday(seg), time: '20h00', title: 'Plano de leitura em grupo',     text: 'Início do plano de 7 dias no app.',        detail: 'Começo do plano devocional da semana, para acompanhar em casa.',         location: 'Online',           audience: 'jovens'         },
-      sex && { id: 'e3', date: fmtDay(sex), month: fmtMonth(sex), weekDay: fmtWeekday(sex), time: '20h00', title: 'Reunião com responsáveis',      text: 'Alinhamento com líderes e pais.',          detail: 'Conversa rápida com os responsáveis sobre novidades e próximos encontros.', location: 'AD Fonte de Vida', audience: 'responsaveis'  },
-      dom && { id: 'e4', date: fmtDay(dom), month: fmtMonth(dom), weekDay: fmtWeekday(dom), time: '18h30', title: 'Noite do Amigo',                text: 'Evento geral da juventude.',               detail: 'Dia para trazer um amigo e participar com a galera do Next.',            location: 'AD Fonte de Vida', audience: 'geral'          },
-      qua && { id: 'e5', date: fmtDay(qua), month: fmtMonth(qua), weekDay: fmtWeekday(qua), time: '19h00', title: 'Reunião de Líderes',            text: 'Planejamento do mês de junho.',            detail: 'Alinhamento interno da equipe de liderança.',                            location: 'AD Fonte de Vida', audience: 'lideres'        },
-    ].filter(Boolean);
+      function fmtDay(d)     { return String(d.getDate()); }
+      function fmtMonth(d)   { return d.toLocaleDateString('pt-BR', { month: 'long' }); }
+      function fmtWeekday(d) { return d.toLocaleDateString('pt-BR', { weekday: 'long' }); }
 
-    // Preserva eventos de célula que já existiam, adiciona os base
-    const cellEvents = NextDB.getAll('next_events').filter(e => e.isCellEvent);
-    localStorage.setItem('next_events', JSON.stringify([...events, ...cellEvents]));
-  }
+      const sab = nextWeekday(6);
+      const seg = nextWeekday(1);
+      const sex = nextWeekday(5);
+      const dom = nextWeekday(0);
+      const qua = nextWeekday(3);
 
-  // Produtos — repopula se não houver nenhum disponível
-  const existingProducts = NextDB.getAll('next_products').filter(p => p.available !== false);
-  if (!existingProducts.length) {
-    const products = [
-      { id: 'prod1', title: 'Camiseta Next',  text: 'Azul oficial com logo frontal.',      price: 'R$ 49,90',  available: true },
-      { id: 'prod2', title: 'Moletom Next',   text: 'Pré-venda para os jovens.',           price: 'R$ 119,90', available: true },
-      { id: 'prod3', title: 'Pulseira Next',  text: 'Modelo simples para usar no culto.',  price: 'R$ 9,90',   available: true },
-    ];
-    localStorage.setItem('next_products', JSON.stringify(products));
-  }
+      const events = [
+        sab && { id: 'e1', date: fmtDay(sab), month: fmtMonth(sab), weekDay: fmtWeekday(sab), time: '19h', title: 'Culto Next',                  text: 'Louvor, palavra e comunhão.',              detail: 'Encontro principal da juventude com louvor, palavra e comunhão.',         location: 'AD Fonte de Vida', audience: 'geral'          },
+        seg && { id: 'e2', date: fmtDay(seg), month: fmtMonth(seg), weekDay: fmtWeekday(seg), time: '20h00', title: 'Plano de leitura em grupo',     text: 'Início do plano de 7 dias no app.',        detail: 'Começo do plano devocional da semana, para acompanhar em casa.',         location: 'Online',           audience: 'jovens'         },
+        sex && { id: 'e3', date: fmtDay(sex), month: fmtMonth(sex), weekDay: fmtWeekday(sex), time: '20h00', title: 'Reunião com responsáveis',      text: 'Alinhamento com líderes e pais.',          detail: 'Conversa rápida com os responsáveis sobre novidades e próximos encontros.', location: 'AD Fonte de Vida', audience: 'responsaveis'  },
+        dom && { id: 'e4', date: fmtDay(dom), month: fmtMonth(dom), weekDay: fmtWeekday(dom), time: '18h30', title: 'Noite do Amigo',                text: 'Evento geral da juventude.',               detail: 'Dia para trazer um amigo e participar com a galera do Next.',            location: 'AD Fonte de Vida', audience: 'geral'          },
+        qua && { id: 'e5', date: fmtDay(qua), month: fmtMonth(qua), weekDay: fmtWeekday(qua), time: '19h00', title: 'Reunião de Líderes',            text: 'Planejamento do mês de junho.',            detail: 'Alinhamento interno da equipe de liderança.',                            location: 'AD Fonte de Vida', audience: 'lideres'        },
+      ].filter(Boolean);
 
-  // Status do culto
-  if (!NextDB.getValue('next_cult_status')) {
-    NextDB.setValue('next_cult_status', 'inativo');
+      // Preserva eventos de célula que já existiam, adiciona os base
+      const cellEvents = NextDB.getAll('next_events').filter(e => e.isCellEvent);
+      localStorage.setItem('next_events', JSON.stringify([...events, ...cellEvents]));
+    }
+
+    // Produtos — repopula se não houver nenhum disponível
+    const existingProducts = NextDB.getAll('next_products').filter(p => p.available !== false);
+    if (!existingProducts.length) {
+      const products = [
+        { id: 'prod1', title: 'Camiseta Next',  text: 'Azul oficial com logo frontal.',      price: 'R$ 49,90',  available: true },
+        { id: 'prod2', title: 'Moletom Next',   text: 'Pré-venda para os jovens.',           price: 'R$ 119,90', available: true },
+        { id: 'prod3', title: 'Pulseira Next',  text: 'Modelo simples para usar no culto.',  price: 'R$ 9,90',   available: true },
+      ];
+      localStorage.setItem('next_products', JSON.stringify(products));
+    }
+
+    // Status do culto
+    if (!NextDB.getValue('next_cult_status')) {
+      NextDB.setValue('next_cult_status', 'inativo');
+    }
   }
 
   // Pedidos de oração — garante que a chave existe

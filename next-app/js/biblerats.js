@@ -130,16 +130,16 @@ function renderBRStories() {
               border:2.5px solid var(--blue);
               overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.15);">
               ${post?.photo
-                ? `<img src="${post.photo}" style="width:100%;height:100%;object-fit:cover;" alt="" />`
+                ? `<img src="${escapeHtml(post.photo)}" style="width:100%;height:100%;object-fit:cover;" alt="" />`
                 : `<div style="width:100%;height:100%;background:var(--ink);display:grid;place-items:center;
                              font-family:'Syne',sans-serif;font-weight:900;font-size:0.9rem;color:#fff;">
-                     ${initials(u.name)}
+                     ${escapeHtml(initials(u.name))}
                    </div>`
               }
             </div>
             <span style="font-size:0.68rem; font-weight:700; color:var(--muted); max-width:52px;
                          overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              ${u.name.split(' ')[0]}
+              ${escapeHtml(u.name.split(' ')[0])}
             </span>
           </button>
         `;
@@ -222,20 +222,20 @@ function renderBRFeed() {
             <!-- Header do post -->
             <div style="display:flex;align-items:center;gap:10px;padding:12px 14px 10px;">
               <div style="width:40px;height:40px;border-radius:50%;flex-shrink:0;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:'Syne',sans-serif;font-weight:900;font-size:0.82rem;overflow:hidden;border:2px solid var(--line);">
-                ${post.userPhoto ? `<img src="${post.userPhoto}" style="width:100%;height:100%;object-fit:cover;" alt="" />` : initials(post.userName)}
+                ${post.userPhoto ? `<img src="${escapeHtml(post.userPhoto)}" style="width:100%;height:100%;object-fit:cover;" alt="" />` : escapeHtml(initials(post.userName))}
               </div>
               <div style="flex:1;min-width:0;">
-                <strong style="font-size:0.90rem;display:block;line-height:1.2;">${post.userName}</strong>
+                <strong style="font-size:0.90rem;display:block;line-height:1.2;">${escapeHtml(post.userName)}</strong>
                 <span style="font-size:0.74rem;color:var(--muted);">${brRelativeTime(post.createdAt)}</span>
               </div>
               ${canManage() ? `<button type="button" data-br-delete="${post.id}" style="background:none;border:1px solid var(--line);cursor:pointer;color:var(--muted);font-size:0.76rem;padding:3px 8px;border-radius:6px;transition:all 150ms;" onmouseenter="this.style.background='#fef2f2';this.style.color='#dc2626'" onmouseleave="this.style.background='none';this.style.color='var(--muted)'">Remover</button>` : ''}
             </div>
             <!-- Foto -->
-            ${post.photo ? `<div style="background:#000;cursor:zoom-in;overflow:hidden;" data-br-lightbox="${post.photo}"><img src="${post.photo}" alt="Post de ${post.userName}" style="width:100%;max-height:420px;object-fit:cover;display:block;transition:transform 300ms;" onmouseenter="this.style.transform='scale(1.02)'" onmouseleave="this.style.transform=''" /></div>` : ''}
+            ${post.photo ? `<div style="background:#000;cursor:zoom-in;overflow:hidden;" data-br-lightbox="${escapeHtml(post.photo)}"><img src="${escapeHtml(post.photo)}" alt="Post de ${escapeHtml(post.userName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;transition:transform 300ms;" onmouseenter="this.style.transform='scale(1.02)'" onmouseleave="this.style.transform=''" /></div>` : ''}
             <!-- Caption + versículo -->
             <div style="padding:12px 14px 14px;display:grid;gap:6px;">
-              ${post.caption ? `<p style="margin:0;font-size:0.92rem;line-height:1.55;color:var(--ink);"><strong>${post.userName.split(' ')[0]}</strong> ${post.caption}</p>` : ''}
-              ${post.verse ? `<p style="margin:0;font-size:0.80rem;color:var(--blue);font-weight:700;padding:6px 10px;background:rgba(47,115,248,0.07);border-radius:6px;border-left:3px solid var(--blue);">📖 ${post.verse}</p>` : ''}
+              ${post.caption ? `<p style="margin:0;font-size:0.92rem;line-height:1.55;color:var(--ink);"><strong>${escapeHtml(post.userName.split(' ')[0])}</strong> ${escapeHtml(post.caption)}</p>` : ''}
+              ${post.verse ? `<p style="margin:0;font-size:0.80rem;color:var(--blue);font-weight:700;padding:6px 10px;background:rgba(47,115,248,0.07);border-radius:6px;border-left:3px solid var(--blue);">📖 ${escapeHtml(post.verse)}</p>` : ''}
               <!-- Curtidas -->
               <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
                 <button type="button" data-br-like="${post.id}" style="background:none;border:none;cursor:pointer;padding:4px 8px;font-size:1.1rem;line-height:1;display:flex;align-items:center;gap:4px;border-radius:8px;transition:background 150ms;" onmouseenter="this.style.background='var(--soft)'" onmouseleave="this.style.background='none'">
@@ -447,13 +447,13 @@ function renderBRStreakBoard() {
         ${weekLeader?.count > 0 ? `
           <div style="background:linear-gradient(135deg,rgba(47,115,248,0.12),transparent);border:1px solid rgba(47,115,248,0.25);border-radius:12px;padding:11px 12px;">
             <p style="margin:0;font-size:0.68rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--blue);">⭐ Líder da semana</p>
-            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${weekLeader.name.split(' ')[0]}</p>
+            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${escapeHtml(weekLeader.name.split(' ')[0])}</p>
             <p style="margin:1px 0 0;font-size:0.72rem;color:var(--muted);font-weight:600;">${weekLeader.count} check-ins</p>
           </div>` : ''}
         ${monthLeader?.count > 0 ? `
           <div style="background:linear-gradient(135deg,rgba(16,185,129,0.12),transparent);border:1px solid rgba(16,185,129,0.25);border-radius:12px;padding:11px 12px;">
             <p style="margin:0;font-size:0.68rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#10b981;">🏆 Líder do mês</p>
-            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${monthLeader.name.split(' ')[0]}</p>
+            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${escapeHtml(monthLeader.name.split(' ')[0])}</p>
             <p style="margin:1px 0 0;font-size:0.72rem;color:var(--muted);font-weight:600;">${monthLeader.count} check-ins</p>
           </div>` : ''}
       </div>` : ''}
@@ -465,7 +465,7 @@ function renderBRStreakBoard() {
         ${userStreaks.map((u, i) => `
           <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--soft);border-radius:10px;border:1px solid var(--line);">
             <span style="font-size:0.82rem;font-weight:900;color:var(--muted);width:16px;text-align:center;">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</span>
-            <span style="flex:1;font-size:0.86rem;font-weight:700;color:var(--ink);">${u.name.split(' ')[0]}</span>
+            <span style="flex:1;font-size:0.86rem;font-weight:700;color:var(--ink);">${escapeHtml(u.name.split(' ')[0])}</span>
             <span style="font-size:0.82rem;font-weight:900;color:#ff6b35;">🔥 ${u.streak}d</span>
           </div>
         `).join('')}

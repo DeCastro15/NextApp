@@ -22,7 +22,7 @@ function renderWeekGroupChat() {
       const ev = scaleEvents().find(e => e.id === upcomingScale.eventId);
       accessEl.innerHTML = `
         <div style="background:rgba(47,115,248,0.07);border:1px solid var(--blue);border-radius:10px;padding:12px 14px;margin-bottom:14px;">
-          <p style="margin:0;font-size:0.86rem;font-weight:700;color:var(--blue);">📅 ${ev ? `${ev.title} — Dia ${ev.date}` : 'Próximo culto'}</p>
+          <p style="margin:0;font-size:0.86rem;font-weight:700;color:var(--blue);">📅 ${ev ? `${escapeHtml(ev.title)} — Dia ${ev.date}` : 'Próximo culto'}</p>
           <p style="margin:4px 0 0;font-size:0.82rem;color:var(--muted);">Equipe ${escapeHtml(coordName(upcomingScale.dept))} · ${upcomingScale.assignments?.length || 0} servo(s) escalado(s)</p>
         </div>
       `;

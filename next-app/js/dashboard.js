@@ -252,7 +252,7 @@ function renderServoDashboard() {
 
     return `
       <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
-        <strong style="font-size:0.9rem;">${ev ? `${ev.title} — Dia ${ev.date}` : 'Evento'}</strong>
+        <strong style="font-size:0.9rem;">${ev ? `${escapeHtml(ev.title)} — Dia ${ev.date}` : 'Evento'}</strong>
         <span style="display:block;font-size:0.76rem;color:var(--blue);font-weight:700;margin-bottom:8px;">Equipe ${escapeHtml(coordName(scale.dept))} · ${total} servo(s) escalado(s)</span>
         <div style="display:flex;gap:14px;font-size:0.8rem;font-weight:700;color:var(--muted);">
           <span>✅ ${present} presente(s)</span>

@@ -632,12 +632,12 @@ function renderShop() {
           <article class="shop-card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div class="shop-art" style="${styleArt}"></div>
             <div style="flex-grow: 1; margin-top: 12px;">
-              <h3>${product.title}</h3>
-              <p style="margin: 4px 0 8px; font-size: 0.88rem;">${product.text}</p>
+              <h3>${escapeHtml(product.title)}</h3>
+              <p style="margin: 4px 0 8px; font-size: 0.88rem;">${escapeHtml(product.text)}</p>
               <small style="display: block; color: var(--muted); font-weight: 700;">Estoque: ${product.quantity ?? 0} un</small>
             </div>
             <div class="shop-card-footer" style="margin-top: 14px;">
-              <strong>${product.price}</strong>
+              <strong>${escapeHtml(product.price)}</strong>
               ${isManager ? `
                 <div class="shop-card-actions">
                   <button class="ghost-button" type="button" data-edit-product="${product.id}" style="padding: 4px 8px; min-height: 28px; font-size: 0.75rem;">Editar</button>

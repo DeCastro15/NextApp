@@ -86,11 +86,11 @@ function renderChecklist() {
               margin:0; font-size:0.90rem; font-weight:${isDone ? '600' : '700'};
               color:${isDone ? 'var(--muted)' : 'var(--ink)'};
               text-decoration:${isDone ? 'line-through' : 'none'};">
-              ${item.task}
+              ${escapeHtml(item.task)}
             </p>
             ${isDone ? `
               <span style="font-size:0.74rem; color:var(--green); font-weight:700;">
-                ✓ ${doerNames}
+                ✓ ${escapeHtml(doerNames)}
               </span>` : ''}
           </div>
 

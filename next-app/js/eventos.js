@@ -149,7 +149,7 @@ function bindEvents() {
       saveItem("next_applications", appObj);
       renderApplicationsList();
       renderServoOptions(); // Atualiza as outras caixinhas de gestão
-      toast(`${appObj.userName} adicionado à equipe de ${escapeHtml(coordName(appObj.dept))}! ✓`, 'success');
+      toast(`${appObj.userName} adicionado à equipe de ${coordName(appObj.dept)}! ✓`, 'success');
     }
 
     if (discussBtn) {
@@ -170,7 +170,7 @@ function bindEvents() {
         senderName: currentUser.name,
         senderRole: currentUser.role,
         anonymous: false,
-        text: `Olá, ${appObj.userName}! Vi a sua inscrição para servir na equipe de ${escapeHtml(coordName(appObj.dept))}. Gostaria de marcar uma conversa rápida com você para alinharmos os próximos passos. Quando você tem disponibilidade?`,
+        text: `Olá, ${appObj.userName}! Vi a sua inscrição para servir na equipe de ${coordName(appObj.dept)}. Gostaria de marcar uma conversa rápida com você para alinharmos os próximos passos. Quando você tem disponibilidade?`,
         createdAt: Date.now(),
       });
 

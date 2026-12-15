@@ -64,9 +64,9 @@ function renderChatContacts() {
         const active = jovem.id === chatTargetId ? "active" : "";
         const shortName = getProfileInitials(jovem.name);
         return `
-          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${jovem.name}" data-chat-id="${jovem.id}">
-            <span class="leader-avatar">${shortName}</span>
-            <span class="leader-label"><strong>${jovem.name}</strong></span>
+          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${escapeHtml(jovem.name)}" data-chat-id="${jovem.id}">
+            <span class="leader-avatar">${escapeHtml(shortName)}</span>
+            <span class="leader-label"><strong>${escapeHtml(jovem.name)}</strong></span>
           </button>
         `;
      }).join("");
@@ -130,8 +130,8 @@ function renderYoungChat() {
           const isMine = message.senderId === currentUser.id;
           return `
             <div class="chat-bubble ${isMine ? "young" : "leader"}">
-              <strong>${senderLabel(message)}</strong><br>
-              ${message.text}
+              <strong>${escapeHtml(senderLabel(message))}</strong><br>
+              ${escapeHtml(message.text)}
             </div>
           `;
         })
@@ -266,10 +266,10 @@ function renderGroupChat() {
     return `
       <div class="chat-bubble ${isMine ? "young" : "leader"}" style="${msg.isPinned ? 'border: 2px solid var(--blue);' : ''}">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-          <strong>${isMine ? "Você" : msg.senderName} <span style="font-size:0.7rem; opacity:0.7; font-weight:normal;">(${roleLabels[msg.senderRole] || 'Servo'})</span></strong>
+          <strong>${isMine ? "Você" : escapeHtml(msg.senderName)} <span style="font-size:0.7rem; opacity:0.7; font-weight:normal;">(${roleLabels[msg.senderRole] || 'Servo'})</span></strong>
           ${pinBtn}
         </div>
-        ${msg.text}
+        ${escapeHtml(msg.text)}
       </div>
     `;
   }).join("") : `<div class="chat-bubble system">Nenhuma mensagem neste grupo ainda. Mande um aviso!</div>`;
@@ -428,10 +428,10 @@ function renderLeaderInbox() {
           const participant = threadParticipantLabel(thread);
           return `
             <button class="leader-item ${thread.threadId === selectedThreadId ? "active" : ""}" type="button" data-thread="${thread.threadId}">
-              <span class="leader-avatar">${initials(participant)}</span>
+              <span class="leader-avatar">${escapeHtml(initials(participant))}</span>
               <span>
-                <strong>${participant}</strong>
-                <span>Para ${thread.leaderName} · ${thread.messages.length} msg</span>
+                <strong>${escapeHtml(participant)}</strong>
+                <span>Para ${escapeHtml(thread.leaderName)} · ${thread.messages.length} msg</span>
               </span>
             </button>
           `;
@@ -467,8 +467,8 @@ function renderSelectedThread() {
       const isMine = message.senderId === currentUser.id;
       return `
         <div class="chat-bubble ${isMine ? "young" : "leader"}">
-          <strong>${senderLabel(message)}</strong><br>
-          ${message.text}
+          <strong>${escapeHtml(senderLabel(message))}</strong><br>
+          ${escapeHtml(message.text)}
         </div>
       `;
     })

@@ -841,6 +841,7 @@ input[type="text"],
 input[type="number"],
 input[type="date"],
 input[type="tel"],
+input[type="email"],
 input[type="file"],
 select {
   width: 100%;
@@ -860,6 +861,7 @@ input[type="text"]:focus,
 input[type="number"]:focus,
 input[type="date"]:focus,
 input[type="tel"]:focus,
+input[type="email"]:focus,
 input[type="file"]:focus,
 select:focus {
   border-color: var(--blue);
@@ -938,6 +940,12 @@ select:focus {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 13px;
 }
+
+/* Campos do responsável entram na mesma grade do perfil (display: contents via JS) */
+#guardianStatus { grid-column: 1 / -1; }
+/* Em linhas de alturas diferentes, os campos ficam alinhados pela base, sem esticar. */
+.field-grid label { align-content: end; }
+#guardianStatus:empty { display: none; }
 
 /* ====================================================================
    CULT STATUS

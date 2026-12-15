@@ -79,18 +79,40 @@ async function boot() {
   }
   setView(views.find((view) => view.classList.contains("active") && canView(view.id))?.id || allowedViews()[0]);
 
-  // Escalas em tempo real (Supabase). As regras do servidor filtram o que cada um recebe.
+  const approvalNotice = document.getElementById('approvalNotice');
+  if (approvalNotice) approvalNotice.hidden = isApprovedAccount();
+
+  // Tempo real (Supabase): baixa a tabela que mudou e redesenha a tela aberta.
+  // As regras do servidor filtram o que cada pessoa recebe.
   if (supabaseClient) {
-    supabaseClient
-      .channel('realtime:next_scales')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'next_scales' }, async () => {
-        await dbApi.pullTable('next_scales');
-        if (document.querySelector('.view.active')?.id === 'servos') renderMyScales();
-      })
-      .subscribe();
+    const live = {
+      next_scales: () => renderMyScales(),
+      next_messages: () => { renderYoungChat(); renderLeaderInbox(); updateUnreadBadge(); },
+      next_group_messages: () => renderGroupChat(),
+      next_week_group_messages: () => renderWeekGroupChat(),
+      next_prayers: () => { renderMyPrayers(); updatePrayerBadge(); if (canManage()) renderPrayerAdminList(); },
+      next_settings: () => { renderCultStatus(); renderCalendar(); },
+      next_posts: () => renderFeed(),
+      next_events: () => renderCalendar(),
+    };
+    Object.entries(live).forEach(([table, rerender]) => {
+      supabaseClient
+        .channel(`realtime:${table}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table }, async () => {
+          await dbApi.pullTable(table);
+          try { rerender(); } catch (e) { console.error('[tempo real]', table, e); }
+        })
+        .subscribe();
+    });
+    // Ao voltar para o app (celular em segundo plano), sincroniza o que perdeu.
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible') return;
+      await dbApi.syncFromCloud();
+      Object.values(live).forEach((rerender) => { try { rerender(); } catch { /* tela fechada */ } });
+    });
   }
 
-  // Chat, oração e avisos ainda ficam no navegador: atualização leve a cada 15s.
+  // Atualização leve da tela aberta a cada 15s (horários relativos, contadores).
   setInterval(() => {
     const active = document.querySelector('.view.active');
     if (!active) return;

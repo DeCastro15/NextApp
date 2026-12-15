@@ -29,15 +29,14 @@ function shiftWeekKey(weekKey, n) {
 // Chave de armazenamento das confirmações por célula
 const CELL_CONFIRM_KEY = 'next_cell_week_confirmed';
 
+// Fica no Supabase (next_settings) para todos os jovens verem a mesma semana liberada.
 function getCellConfirmations() {
-  try { return JSON.parse(localStorage.getItem(CELL_CONFIRM_KEY)) || {}; }
-  catch { return {}; }
+  const data = getValue(CELL_CONFIRM_KEY, {});
+  return data && typeof data === 'object' ? data : {};
 }
 
 function setCellConfirmation(cellId, weekKey) {
-  const data = getCellConfirmations();
-  data[cellId] = weekKey;
-  localStorage.setItem(CELL_CONFIRM_KEY, JSON.stringify(data));
+  setValue(CELL_CONFIRM_KEY, { ...getCellConfirmations(), [cellId]: weekKey });
 }
 
 // Retorna a Date da próxima ocorrência de weekdayNum a partir de fromDate (inclusive).

@@ -200,7 +200,7 @@ function renderMyAttendance() {
       <article class="feed-card" style="grid-template-columns:1fr;gap:6px;background:var(--surface);">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <strong style="font-size:0.95rem;">${ev ? `${ev.title} — Dia ${ev.date}` : 'Evento'}</strong>
+            <strong style="font-size:0.95rem;">${ev ? `${escapeHtml(ev.title)} — Dia ${ev.date}` : 'Evento'}</strong>
             <span style="display:block;font-size:0.78rem;color:var(--blue);font-weight:800;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
           </div>
           <span style="font-size:0.8rem;font-weight:800;color:${statusColor};">${statusIcon} ${statusLabel}</span>
@@ -439,7 +439,7 @@ function renderAllOccurrences() {
     return `
       <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <strong style="font-size:0.95rem;">${data.name}</strong>
+          <strong style="font-size:0.95rem;">${escapeHtml(data.name)}</strong>
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="font-size:0.78rem;font-weight:800;color:${countColor};">${count} ocorrência(s)</span>
             ${blocked ? `<span class="occurrence-badge" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.3);">🔒 Bloqueado</span>` : ''}
