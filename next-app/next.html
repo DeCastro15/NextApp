@@ -10,8 +10,32 @@
     <link rel="stylesheet" href="next.css" />
     <link rel="stylesheet" href="splash.css" />
     <link rel="manifest" href="manifest.json" />
+<style>
+.nx-stack,.nx-stack .ficha-readonly,#guardianRequests,#teamNotices{display:grid;gap:12px;overflow-wrap:anywhere}
+.nx-stack{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}
+.nx-stack *{min-width:0;max-width:100%}
+.nx-stack textarea{font:inherit;padding:10px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:90px}
+.nx-stack summary,#archiveList summary{cursor:pointer;color:var(--blue);font-weight:700;padding:12px 0}
+.nx-stack .ficha-chip[aria-pressed=true]{color:white;background:var(--blue)}
+.nx-stack .ficha-chip{white-space:normal;min-height:36px}
+#guardianFields{gap:10px}#teamNotices:not(:empty){margin-bottom:18px}
+</style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <meta name="theme-color" content="#2f73f8" />
+    <style>
+      #servosTabBar .servos-tab {min-height:42px;white-space:normal}
+      #sidebar {height:100vh;height:100dvh;overscroll-behavior:contain}
+      #sidebar .nav-item {min-height:42px}
+      #sidebar button:focus-visible,#servosTabBar button:focus-visible {outline:3px solid #659cff;outline-offset:1px}
+      @media(max-width:600px){
+        #servosTabBar {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+        #servosTabBar .servos-tab {padding:8px 4px;min-width:0;overflow-wrap:anywhere}
+        #fichasSummary,#dashboardSummary {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+        #servos .presenca-row {flex-wrap:wrap}
+        #servos .servo-stat-card {min-width:0;overflow-wrap:anywhere}
+        #servos .servos-panel,#gestao .panel-form,#servos select {min-width:0;max-width:100%}
+      }
+    </style>
   </head>
   <body>
     <!-- Modal de boas-vindas (novo usuário) -->
@@ -74,7 +98,7 @@
       <span>Você está offline — algumas funções podem não funcionar</span>
     </div>
     <div class="app-shell">
-      <aside class="sidebar" id="sidebar" aria-label="Menu do jovem">
+      <aside class="sidebar" id="sidebar" aria-label="Menu principal">
         <div class="sidebar-head">
           <img class="brand-logo" src="assets/next-logo.svg" alt="Next" />
           <div>
@@ -115,16 +139,17 @@
             Mensagens
           </button>
           <button class="nav-item" type="button" data-target="escalas">
-            Escalas
+            Montar escalas
           </button>
           <button class="nav-item" type="button" data-target="gestao">
             Gestão
           </button>
-          <button class="nav-item locked hidden" type="button" data-target="servos" aria-hidden="true">
-            Servos
+          <button class="nav-item hidden" type="button" data-target="servos" aria-hidden="true">
+            Área dos Servos
+<span id="noticeCount"></span>
           </button>
-          <button class="nav-item locked hidden" type="button" data-target="grupos" aria-hidden="true">
-            Equipes
+          <button class="nav-item hidden" type="button" data-target="grupos" aria-hidden="true">
+            Grupos das equipes
           </button>
           <button class="nav-item" type="button" data-target="configuracoes">
             Configurações
@@ -160,7 +185,7 @@
 
       <main class="main-area">
         <header class="topbar">
-          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Abrir menu">
+          <button class="menu-toggle" id="menuToggle" aria-controls="sidebar" aria-expanded="false" type="button" aria-label="Abrir menu">
             <span></span>
             <span></span>
             <span></span>
@@ -178,7 +203,7 @@
           <div class="hero-panel">
             <div class="hero-copy">
               <p class="eyebrow">Próximo encontro</p>
-              <h2>Hoje tem Next às 19h30</h2>
+              <h2>Hoje tem Next às 19h</h2>
               <p>Louvor, palavra e comunhão na AD Fonte de Vida.</p>
             </div>
             <div class="cult-card">
@@ -616,8 +641,8 @@
               <label>
                 Escolha a Área desejada
                 <select id="appDept" required>
-                  <option value="Servo">Servos (Organização e Apoio)</option>
-                  <option value="Midia">Mídia e Comunicação</option>
+                  <option value="Servo">Servos</option>
+                  <option value="Integracao">Integração</option>
                   <option value="Intercessao">Intercessão</option>
                 </select>
               </label>
@@ -656,26 +681,35 @@
         <section class="view" id="escalas" data-title="Montar Escalas">
           <div class="form-layout" style="grid-template-columns: 1fr;">
             <div class="panel-form">
-              <h3>Criar Nova Escala Mensal</h3>
+              <h3>Montar escala por ministério</h3><p class="safety-note">Escolha o mês e o sábado. Se a escala já existir, ela abre para edição: troque nomes para substituir integrantes. Quem marcou indisponibilidade aparece bloqueado.</p>
               <div class="field-grid">
                 <label>
-                  Selecione o Culto / Evento
+                  Mês
+                  <select id="scaleMonthSelect"></select>
+                </label>
+                <label>
+                  Sábado / Culto
                   <select id="scaleEventSelect" required></select>
                 </label>
                 <label>
-                  Departamento da Escala
+                  Ministério
                   <select id="scaleDeptSelect" required>
                     <option value="Servo">Servos</option>
-                    <option value="Midia">Mídia</option>
+                    <option value="Integracao">Integração</option>
                     <option value="Intercessao">Intercessão</option>
                   </select>
                 </label>
               </div>
 
+              <div id="scaleSaturdays" class="scale-saturdays" aria-label="Sábados do mês"></div>
               <div id="dynamicFunctionsContainer" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 14px;">
                 </div>
 
-              <button class="primary-button" type="button" id="saveScaleBtn" style="margin-top: 20px;">Publicar Escala Oficial</button>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;">
+                <button class="primary-button" type="button" id="saveScaleBtn">Publicar escala da equipe</button>
+                <button class="ghost-button" type="button" id="deleteScaleBtn" hidden>Excluir esta escala</button>
+                <button class="ghost-button" type="button" id="exportMonthPngBtn">Baixar PNG do mês</button>
+              </div>
               <p class="form-message" id="scaleMessage" role="status"></p>
             </div>
           </div>
@@ -810,54 +844,335 @@
         </section>
 
         <section class="view" id="servos" data-title="Área dos Servos">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Minhas Escalas</p>
-              <h2>Onde você está designado</h2>
+
+          <!-- Tabs de navegação interna -->
+          <div id="ministryAccessBadge"></div>
+<div id="teamNotices"></div>
+          <div id="servosTabBar" role="group" aria-label="Seções da Área dos Servos" style="display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px;margin-bottom:20px;scrollbar-width:none;">
+            <button class="servos-tab active" data-stab="minhas-escalas" type="button">📅 Escalas</button>
+<button class="servos-tab" data-stab="meu-ministerio" type="button">Meu Ministério</button>
+            <button class="servos-tab" data-stab="historico" type="button">📂 Histórico</button>
+            <button class="servos-tab" data-stab="ocorrencias-jovem" type="button">⚠️ Ocorrências</button>
+            <button class="servos-tab" data-stab="funcoes" type="button">📋 Funções</button>
+            <button class="servos-tab" data-stab="grupo-semana" type="button">💬 Grupo</button>
+            <!-- Tabs exclusivas da liderança -->
+            <button class="servos-tab lider-only" data-stab="presenca" type="button" style="display:none;">✅ Presença</button>
+            <button class="servos-tab lider-only" data-stab="ocorrencias-admin" type="button" style="display:none;">🚨 Gerir ocorrências</button>
+            <button class="servos-tab lider-only" data-stab="fichas" type="button" style="display:none;">👤 Fichas</button>
+            <button class="servos-tab lider-only" data-stab="relatorios" type="button" style="display:none;">📝 Relatórios</button>
+            <button class="servos-tab lider-only" data-stab="coordenacoes" type="button" style="display:none;">🧭 Coordenações</button>
+            <button class="servos-tab lider-only" data-stab="dashboard" type="button" style="display:none;">📊 Dashboard</button>
+          </div>
+
+          <!-- ══ TAB: Minhas Escalas (futuras) ══ -->
+<div class="servos-panel" id="stab-meu-ministerio" style="display:none"></div>
+          <div class="servos-panel active" id="stab-minhas-escalas">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Minhas escalas</p>
+                <h2>Onde você está designado</h2>
+              </div>
+            </div>
+            <div id="myAvailability" style="margin-bottom:20px;"></div>
+            <div class="feed-list" id="myActiveScales" style="margin-bottom:20px;"></div>
+            <div id="escalaGeralContainer" style="margin-bottom:24px;"></div>
+          </div>
+
+          <!-- ══ TAB: Histórico (escalas antigas) ══ -->
+          <div class="servos-panel" id="stab-historico" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Histórico</p>
+                <h2>Suas Escalas Antigas</h2>
+              </div>
+            </div>
+            <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;margin-bottom:14px;max-width:260px;">
+              Período
+              <select id="histPeriod" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);font-family:inherit;">
+                <option value="1">Último mês</option>
+                <option value="6">Último semestre</option>
+                <option value="12" selected>Último ano</option>
+              </select>
+            </label>
+            <div class="feed-list" id="myPastScales">
+              <p class="safety-note">Nenhuma escala passada encontrada.</p>
             </div>
           </div>
-          <div class="feed-list" id="myActiveScales" style="margin-bottom: 28px;">
+
+          <!-- ══ TAB: Minhas Ocorrências (jovem) ══ -->
+          <div class="servos-panel" id="stab-ocorrencias-jovem" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Meu Histórico</p>
+                <h2>Presenças e Ocorrências</h2>
+              </div>
             </div>
-
-          <div id="escalaGeralContainer" style="margin-bottom: 32px;"></div>
-
-          <div id="exportScalaBtn" style="display:none; margin-bottom:24px;">
-            <button type="button" id="downloadScalaBtn" class="ghost-button"
-                    style="gap:8px; display:flex; align-items:center;">
-              📥 Salvar escala como imagem
-            </button>
-          </div>
-
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Treinamento</p>
-              <h2>O que cada função faz (Setor Servos)</h2>
+            <!-- Badge de status do servo -->
+            <div id="myServoStatusBadge" style="margin-bottom:16px;"></div>
+            <!-- Lista de escalas com status de presença -->
+            <div class="feed-list" id="myAttendanceList">
+              <p class="safety-note">Nenhuma escala registrada ainda.</p>
             </div>
           </div>
-          <div class="feed-list" style="display: grid; gap: 10px;">
-            <article class="feed-card" style="grid-template-columns: 1fr; background: var(--surface);">
-              <strong>Porta & Recepção</strong>
-              <p style="margin: 4px 0 0; font-size: 0.9rem;">Receber a todos na entrada com alegria e sorriso, garantindo acolhimento e a entrega correta dos materiais de apoio.</p>
-            </article>
-            <article class="feed-card" style="grid-template-columns: 1fr; background: var(--surface);">
-              <strong>Integração</strong>
-              <p style="margin: 4px 0 0; font-size: 0.9rem;">Direcionar os novos convertidos e visitantes ao final do culto para a sala de acolhimento e coletar dados de contato.</p>
-            </article>
-            <article class="feed-card" style="grid-template-columns: 1fr; background: var(--surface);">
-              <strong>Manutenção & Suporte</strong>
-              <p style="margin: 4px 0 0; font-size: 0.9rem;">Verificar a climatização, alinhamento das cadeiras antes do culto e dar auxílio em necessidades estruturais durante as reuniões.</p>
-            </article>
-            <article class="feed-card" style="grid-template-columns: 1fr; background: var(--surface);">
-              <strong>Coordenador & Sub Coordenador</strong>
-              <p style="margin: 4px 0 0; font-size: 0.9rem;">Liderar a equipe de apoio no dia do culto, conferir faltas, realizar a oração pré-culto e organizar o ofertório.</p>
-            </article>
+
+          <!-- ══ TAB: Funções ══ -->
+          <div class="servos-panel" id="stab-funcoes" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Treinamento</p>
+                <h2>O que cada função faz</h2>
+              </div>
+            </div>
+            <div class="feed-list" style="display:grid;gap:10px;">
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>🚪 Porta & Recepção</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Receber a todos na entrada com alegria e sorriso, garantindo acolhimento e a entrega correta dos materiais de apoio.</p>
+              </article>
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>🤝 Integração</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Recepcionar os visitantes, acompanhá-los durante o culto e ajudá-los a conhecer e participar da juventude do NEXT.</p>
+              </article>
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>🙌 Suporte</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Apoiar a equipe na organização do espaço e atender às necessidades que surgirem durante o culto.</p>
+              </article>
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>💰 Ofertório</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Organizar e conduzir o momento da oferta com reverência, garantindo a coleta e o repasse correto ao responsável financeiro.</p>
+              </article>
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>🙏 Intercessão</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Orar intercedendo pelo culto, líderes e jovens. Chegar 30 min antes para a oração pré-culto com a equipe.</p>
+              </article>
+              <article class="feed-card" style="grid-template-columns:1fr;background:var(--surface);">
+                <strong>⭐ Coordenação & Sub Coordenação</strong>
+                <p style="margin:4px 0 0;font-size:0.9rem;">Liderar a equipe de apoio no dia do culto, conferir faltas, realizar a oração pré-culto e organizar o ofertório.</p>
+              </article>
+            </div>
           </div>
+
+          <!-- ══ TAB: Grupo da Semana ══ -->
+          <div class="servos-panel" id="stab-grupo-semana" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Comunicação</p>
+                <h2>Grupo Temporário da Escala</h2>
+              </div>
+            </div>
+            <p style="color:var(--muted);font-size:0.9rem;margin:0 0 16px;">Acesse o grupo de comunicação da equipe desta semana. Combinem detalhes, confirmem chegadas e tire dúvidas com a coordenação.</p>
+            <div id="weekGroupAccess" style="margin-bottom:16px;"></div>
+            <!-- Mini chat do grupo da semana -->
+            <div id="weekGroupChat" style="border:1px solid var(--line);border-radius:12px;overflow:hidden;">
+              <div id="weekGroupMessages" style="max-height:320px;overflow-y:auto;padding:14px;display:grid;gap:10px;background:var(--surface);"></div>
+              <div style="padding:12px;border-top:1px solid var(--line);display:flex;gap:8px;">
+                <input type="text" id="weekGroupInput" placeholder="Mensagem para a equipe da semana..." style="flex:1;" />
+                <button class="primary-button compact" type="button" id="weekGroupSendBtn">Enviar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ══ TAB: Controle de Presença (LIDERANÇA) ══ -->
+          <div class="servos-panel lider-only" id="stab-presenca" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Liderança</p>
+                <h2>Controle de Presença</h2>
+              </div>
+            </div>
+            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Selecione o culto/escala e marque a presença de cada servo. Só a ausência não justificada gera ocorrência automática. Cancelamentos não contam nas métricas.</p>
+            <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;margin-bottom:14px;">
+              Culto / Escala
+              <select id="presencaScaleSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);">
+                <option value="">Selecione...</option>
+              </select>
+            </label>
+            <div id="presencaList" style="display:grid;gap:8px;"></div>
+            <button class="primary-button" type="button" id="savePresencaBtn" style="margin-top:16px;display:none;">Salvar Presenças</button>
+            <p class="form-message" id="presencaMessage" role="status" style="margin-top:8px;"></p>
+          </div>
+
+          <!-- ══ TAB: Gerenciar Ocorrências (LIDERANÇA) ══ -->
+          <div class="servos-panel lider-only" id="stab-ocorrencias-admin" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Liderança</p>
+                <h2>Ocorrências dos Servos</h2>
+              </div>
+            </div>
+            <div style="background:rgba(220,38,38,0.07);border:1px solid rgba(220,38,38,0.2);border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:0.86rem;color:#991b1b;font-weight:700;">
+              ⚠️ A cada 3 ocorrências no mesmo ministério, todas as equipes ficam impedidas de escalar a pessoa por 30 dias.
+            </div>
+
+            <!-- Adicionar ocorrência manualmente -->
+            <div class="panel-form" style="margin-bottom:20px;">
+              <h3 style="margin:0 0 12px;font-size:1rem;">Adicionar Ocorrência</h3>
+              <div style="display:grid;gap:10px;">
+<label class="ficha-field">Ministério<select id="occurrenceTeam"></select></label>
+                <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                  Servo
+                  <select id="occurrenceServoSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);">
+                    <option value="">Selecione...</option>
+                  </select>
+                </label>
+                <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                  Motivo
+                  <select id="occurrenceReason" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);">
+                    <option value="Falta sem aviso">Falta sem aviso</option>
+                    <option value="Atraso excessivo">Atraso excessivo</option>
+                    <option value="Conduta inadequada">Conduta inadequada</option>
+                    <option value="Saída antecipada">Saída antecipada</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                </label>
+                <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                  Observação (opcional)
+                  <input type="text" id="occurrenceNote" placeholder="Detalhes adicionais..." style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);" />
+                </label>
+                <button class="primary-button compact" type="button" id="addOccurrenceBtn">Registrar Ocorrência</button>
+                <p class="form-message" id="occurrenceMessage" role="status"></p>
+              </div>
+            </div>
+
+            <!-- Bloquear / desbloquear servo manualmente -->
+            <div class="panel-form" style="margin-bottom:20px;">
+              <h3 style="margin:0 0 12px;font-size:1rem;">Bloqueio Manual de Escala</h3>
+              <div style="display:grid;gap:10px;">
+                <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                  Servo
+                  <select id="blockServoSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);">
+                    <option value="">Selecione...</option>
+                  </select>
+                </label>
+                <div style="display:flex;gap:8px;">
+                  <button class="primary-button compact" type="button" id="blockServoBtn" style="flex:1;background:#dc2626;">🔒 Bloquear (1 mês)</button>
+                  <button class="ghost-button" type="button" id="unblockServoBtn" style="flex:1;">🔓 Desbloquear</button>
+                </div>
+                <p class="form-message" id="blockMessage" role="status"></p>
+              </div>
+            </div>
+
+            <!-- Lista de ocorrências de todos os servos -->
+            <div class="section-head" style="margin:8px 0 12px;">
+              <div><p class="eyebrow">Registros</p><h2>Histórico Geral</h2></div>
+            </div>
+            <div id="allOccurrencesList" style="display:grid;gap:8px;"></div>
+          </div>
+
+          <!-- ══ TAB: Fichas dos Servos (LIDERANÇA) ══ -->
+          <div class="servos-panel lider-only" id="stab-fichas" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Liderança</p>
+                <h2>Fichas dos Servos</h2>
+              </div>
+            </div>
+            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Consulte e atualize o status ministerial, a participação em célula e o histórico de cada servo. Toque em um servo para abrir a ficha.</p>
+
+            <div id="fichasSummary" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px;"></div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px;">
+              <input id="fichasSearch" type="search" placeholder="Buscar por nome..." style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;">
+              <select id="fichasFilterStatus" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
+              <select id="fichasFilterArea" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
+            </div>
+
+            <div id="fichasList" style="display:grid;gap:8px;"></div>
+<div id="archiveList"></div>
+          </div>
+
+          <!-- ══ TAB: Relatórios mensais (LIDERANÇA) ══ -->
+          <div class="servos-panel lider-only" id="stab-relatorios" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Acompanhamento</p>
+                <h2>Relatórios Mensais</h2>
+              </div>
+            </div>
+            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Cada pessoa tem uma ficha. Cada equipe preenche seu próprio relatório mensal. Selecione uma equipe na lista para registrar o acompanhamento.</p>
+
+            <div id="relSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-bottom:16px;"></div>
+
+            <div class="section-head" style="margin-bottom:10px;">
+              <div><p class="eyebrow">Por área</p><h2 style="font-size:1.05rem;">Acompanhamento mensal</h2></div>
+            </div>
+            <div id="relByArea" style="display:grid;gap:8px;margin-bottom:20px;"></div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px;">
+              <select id="relMonth" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
+              <select id="relArea" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
+              <select id="relFilter" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;">
+                <option value="">Todos</option>
+                <option value="pendentes">Somente pendentes</option>
+                <option value="realizados">Somente realizados</option>
+              </select>
+            </div>
+
+            <div id="relPeople" style="margin-bottom:16px"></div>
+            <div id="relList" style="display:grid;gap:8px;"></div>
+          </div>
+
+          <!-- ══ TAB: Coordenações (LIDERANÇA GERAL) ══ -->
+          <div class="servos-panel lider-only" id="stab-coordenacoes" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Liderança geral</p>
+                <h2>Coordenações</h2>
+              </div>
+              <button class="primary-button" id="coordNewBtn" type="button" style="width:auto;padding:0 16px;">➕ Nova</button>
+            </div>
+            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Cada coordenação tem seus coordenadores, que veem e editam somente os servos da própria área.</p>
+            <div id="coordList" style="display:grid;gap:10px;margin-bottom:24px;"></div>
+
+            <div class="section-head" style="margin-bottom:10px;">
+              <div><p class="eyebrow">Acessos</p><h2 style="font-size:1.05rem;">Liderança geral e pastoral</h2></div>
+            </div>
+            <p style="color:var(--muted);font-size:0.84rem;margin:0 0 10px;">Liderança geral vê e edita tudo. Pastoral vê tudo, somente em modo consulta. Coordenadores recebem acesso pela própria coordenação.</p>
+            <div id="coordAccessList" class="admin-list"></div>
+          </div>
+
+          <!-- ══ TAB: Dashboard (LIDERANÇA) ══ -->
+          <div class="servos-panel lider-only" id="stab-dashboard" style="display:none;">
+            <div class="section-head" style="margin-bottom:14px;">
+              <div>
+                <p class="eyebrow">Análises</p>
+                <h2>Gestão ministerial</h2>
+              </div>
+            </div>
+
+            <!-- Visão geral da liderança (Fase 4): filtros, indicadores, pendências e detalhamento -->
+            <div id="leaderFilters" class="dash-filters"></div>
+            <div id="leaderKpis" class="dash-kpis"></div>
+            <div class="dash-grid">
+              <section id="leaderByCoord" class="dash-box" aria-label="Acompanhamento mensal por coordenação"></section>
+              <section id="leaderPending" class="dash-box" aria-label="Pendências para acompanhamento"></section>
+            </div>
+            <section id="leaderDrill" class="dash-box" hidden aria-live="polite"></section>
+
+            <div class="section-head" style="margin:24px 0 12px;">
+              <div><p class="eyebrow">Escalas</p><h2>Resumo das escalas</h2></div>
+            </div>
+            <!-- Cards de resumo -->
+            <div id="dashboardSummary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px;"></div>
+
+            <!-- Analítico por servo -->
+            <div class="section-head" style="margin-bottom:12px;">
+              <div><p class="eyebrow">Individual</p><h2>Analítico por Servo</h2></div>
+            </div>
+            <div id="dashboardByServo" style="display:grid;gap:10px;margin-bottom:24px;"></div>
+
+            <!-- Análise por culto -->
+            <div class="section-head" style="margin-bottom:12px;">
+              <div><p class="eyebrow">Por Evento</p><h2>Análise por Culto</h2></div>
+            </div>
+            <div id="dashboardByCult" style="display:grid;gap:10px;"></div>
+          </div>
+
         </section>
 
         <section class="view" id="gestao" data-title="Gestão">
           
           <form class="panel-form" id="roleChangeForm">
-              <h3>Alterar Cargo do Usuário</h3>
+              <h3>Alterar cargo do usuário</h3><p class="safety-note">O cargo identifica a pessoa. Defina o acesso ministerial em Área dos Servos → Coordenações.</p>
               <label>
                 Membro
                 <select id="userToChangeRole"></select>
@@ -867,7 +1182,10 @@
                 <select id="newUserRole">
                   <option value="jovem">Jovem</option>
                   <option value="responsavel">Responsável</option>
+                  <option value="sublider">Sublíder</option>
                   <option value="lider">Líder</option>
+                  <option value="pastor">Pastor</option>
+                  <option value="missionaria">Missionária</option>
                   <option value="admin">Administrador</option>
                 </select>
               </label>
@@ -883,6 +1201,7 @@
           </div>
 
           <div class="admin-grid">
+<article class="panel-form" id="guardianRequests"></article>
             <form class="panel-form" id="postForm">
               <h3>Aviso no feed</h3>
               <label>
@@ -891,7 +1210,7 @@
               </label>
               <label>
                 Título
-                <input type="text" id="postTitle" placeholder="Ex.: Culto Next às 19h30" />
+                <input type="text" id="postTitle" placeholder="Ex.: Culto Next às 19h" />
               </label>
               <label>
                 Texto
@@ -910,7 +1229,7 @@
                 </label>
                 <label>
                   Horário
-                  <input type="text" id="eventTime" placeholder="19h30" />
+                  <input type="text" id="eventTime" placeholder="19h" />
                 </label>
               </div>
               <label>
@@ -956,17 +1275,10 @@
               <label>Áreas de Atuação</label>
               <div class="choice-row" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px;">
                 <label class="toggle-row" style="flex: 1; min-width: 110px;">
-                  <input type="checkbox" class="servo-dept-check" value="Servo" checked disabled />
-                  <span>Servo</span>
+                  <input type="checkbox" class="servo-dept-check" value="Servo" />
+                  <span>Servos</span>
                 </label>
-                <label class="toggle-row" style="flex: 1; min-width: 110px;">
-                  <input type="checkbox" class="servo-dept-check" value="Midia" />
-                  <span>Mídia</span>
-                </label>
-                <label class="toggle-row" style="flex: 1; min-width: 110px;">
-                  <input type="checkbox" class="servo-dept-check" value="Intercessao" />
-                  <span>Intercessão</span>
-                </label>
+                <span id="servoDeptChecks" style="display: contents;"></span>
               </div>
               <button class="primary-button" type="submit">Salvar Atualização</button>
               <p class="form-message" id="servoMessage" role="status"></p>
@@ -1026,7 +1338,7 @@
               <div class="field-grid">
                 <label>
                   Nome
-                  <input type="text" id="profileName" name="nome" placeholder="Seu nome" value="João V." />
+                  <input type="text" id="profileName" required name="nome" placeholder="Seu nome" value="João V." />
                 </label>
                 <label>
                   Idade
@@ -1044,6 +1356,7 @@
                   Responsável
                   <input type="text" id="profileResponsible" name="responsavel" placeholder="Nome do responsável" />
                 </label>
+<div id="guardianFields"><label>Telefone do responsável<input id="guardianPhone" type="tel"></label><label>E-mail do responsável<input id="guardianEmail" type="email"></label><small id="guardianStatus"></small><label>Célula atual · <span id="cellCurrent"></span><select id="requestCell"></select></label></div>
                 <label>
                   Cidade
                   <select id="profileCity" name="cidade">

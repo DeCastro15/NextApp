@@ -98,7 +98,12 @@ const SUPABASE_CONFIG = {
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzcWRzZnJ4eHlnaXlkbm9lb2pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1NzQ1MTcsImV4cCI6MjA5NTE1MDUxN30.vsXLMKQpI0lD-hkN-ohXVHAdxOzvFmkd_yjVsH7n4p4',
 };
 
-const USE_MOCK_DB = true; // Mude para false só quando o banco estiver pronto
+const USE_MOCK_DB = false; // true = modo de teste local (dados só no navegador)
+
+// Tabelas da gestão ministerial guardadas no Supabase (formato { id, data }).
+// As demais coleções (chat, oração, posts...) continuam no navegador por enquanto.
+const MINISTRY_TABLES = ['next_users', 'next_coordinations', 'next_servo_files', 'next_servo_reports',
+  'next_scales', 'next_attendance', 'next_occurrences', 'next_servo_blocks', 'next_applications'];
 
 // ---------------------------------------------------------------------------
 // NextAuth — autenticação (mock ou Supabase)
@@ -133,21 +138,29 @@ const NextAuth = (() => {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       return session;
     } else {
-      // const { data, error } = await supabase.auth.signUp({ email, password });
-      // if (error) return null;
-      // await supabase.from('next_users').insert([{ id: data.user.id, name, email, role: 'jovem' }]);
-      // return { ...data.user, name, role: 'jovem' };
+      if (!supabaseClient) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
+      const { data, error } = await supabaseClient.auth.signUp({
+        email: cleanEmail, password: cleanPass, options: { data: { name: cleanName } },
+      });
+      if (error) {
+        if (/registered|exists/i.test(error.message)) return null;
+        throw new Error('Não foi possível criar a conta. Tente novamente.');
+      }
+      if (!data.session) {
+        throw new Error('Conta criada! Confirme o cadastro pelo link enviado ao seu e-mail e depois entre.');
+      }
+      return loadProfile(data.user);
     }
   }
 
   const MOCK_USERS = [
-    { id: 'usr_0',  name: 'Secretaria Next',      email: 'admin@next.com',               password: 'next2025', role: 'admin',       initials: 'AD' },
-    { id: 'usr_1',  name: 'Pastor Roberval',       email: 'pastor.roberval@next.com',     password: 'next2025', role: 'pastor',      initials: 'PR' },
-    { id: 'usr_2',  name: 'Missionária Luciana',   email: 'missionaria.luciana@next.com', password: 'next2025', role: 'missionaria', initials: 'ML' },
-    { id: 'usr_3',  name: 'Davi',                  email: 'davi@next.com',                password: 'next2025', role: 'lider',       initials: 'DA' },
-    { id: 'usr_4',  name: 'Dhara',                 email: 'dhara@next.com',               password: 'next2025', role: 'lider',       initials: 'DH' },
-    { id: 'usr_5',  name: 'Matheus',               email: 'matheus@next.com',             password: 'next2025', role: 'lider',       initials: 'MA' },
-    { id: 'usr_6',  name: 'Julya',                 email: 'julya@next.com',               password: 'next2025', role: 'lider',       initials: 'JU' },
+    { id: 'usr_0',  name: 'Secretaria Next',      email: 'admin@next.com',               password: 'next2025', role: 'admin',       initials: 'AD', ministryAccess: 'geral' },
+    { id: 'usr_1',  name: 'Pastor Roberval',       email: 'pastor.roberval@next.com',     password: 'next2025', role: 'pastor',      initials: 'PR', ministryAccess: 'pastoral' },
+    { id: 'usr_2',  name: 'Missionária Luciana',   email: 'missionaria.luciana@next.com', password: 'next2025', role: 'missionaria', initials: 'ML', ministryAccess: 'pastoral' },
+    { id: 'usr_3',  name: 'Davi',                  email: 'davi@next.com',                password: 'next2025', role: 'lider',       initials: 'DA', ministryAccess: 'geral' },
+    { id: 'usr_4',  name: 'Dhara',                 email: 'dhara@next.com',               password: 'next2025', role: 'lider',       initials: 'DH', ministryAccess: 'geral' },
+    { id: 'usr_5',  name: 'Matheus',               email: 'matheus@next.com',             password: 'next2025', role: 'lider',       initials: 'MA', ministryAccess: 'geral' },
+    { id: 'usr_6',  name: 'Julya',                 email: 'julya@next.com',               password: 'next2025', role: 'lider',       initials: 'JU', ministryAccess: 'geral' },
     { id: 'usr_7',  name: 'João Victor',           email: 'jovem@next.com',               password: 'next2025', role: 'jovem',       initials: 'JV', hasServo: false, age: 16, phone: '', responsible: 'Ana Costa' },
     { id: 'usr_8',  name: 'Maria Santos',          email: 'maria@next.com',               password: 'next2025', role: 'jovem',       initials: 'MS', hasServo: true,  servoType: ["Servo"], age: 15 },
     { id: 'usr_9',  name: 'Pedro Lima',            email: 'pedro@next.com',               password: 'next2025', role: 'jovem',       initials: 'PL', hasServo: false, age: 17 },
@@ -155,10 +168,18 @@ const NextAuth = (() => {
     { id: 'usr_11', name: 'Ana Costa',             email: 'responsavel@next.com',         password: 'next2025', role: 'responsavel', initials: 'AC', childName: 'João Victor' },
     { id: 'usr_12', name: 'Ana Ruth',              email: 'ana.ruth@next.com',            password: 'next2025', role: 'sublider',    initials: 'AR', hasServo: true,  servoType: ["Servo"] },
     { id: 'usr_13', name: 'Lucas Almeida',         email: 'lucas@next.com',               password: 'next2025', role: 'jovem',       initials: 'LA', hasServo: true,  servoType: ["Servo"], age: 16 },
-    { id: 'usr_14', name: 'Camila Oliveira',       email: 'camila@next.com',              password: 'next2025', role: 'jovem',       initials: 'CO', hasServo: true,  servoType: ["Midia"], age: 17 },
+    { id: 'usr_14', name: 'Camila Oliveira',       email: 'camila@next.com',              password: 'next2025', role: 'jovem',       initials: 'CO', hasServo: true,  servoType: ["Integracao"], age: 17 },
     { id: 'usr_15', name: 'Samuel Ribeiro',        email: 'samuel@next.com',              password: 'next2025', role: 'jovem',       initials: 'SR' },
-    { id: 'usr_18', name: 'Gabriel Mendes',        email: 'gabriel@next.com',             password: 'next2025', role: 'jovem',       initials: 'GM', hasServo: true,  servoType: ["Servo", "Midia", "Intercessao"], age: 21 },
-    { id: 'usr_19', name: 'Letícia Souza',         email: 'leticia@next.com',             password: 'next2025', role: 'jovem',       initials: 'LS', hasServo: true,  servoType: ["Midia", "Intercessao"], age: 16 },
+    { id: 'usr_18', name: 'Gabriel Mendes',        email: 'gabriel@next.com',             password: 'next2025', role: 'jovem',       initials: 'GM', hasServo: true,  servoType: ["Servo", "Integracao", "Intercessao"], age: 21 },
+    { id: 'usr_19', name: 'Letícia Souza',         email: 'leticia@next.com',             password: 'next2025', role: 'jovem',       initials: 'LS', hasServo: true,  servoType: ["Integracao", "Intercessao"], age: 16 },
+    { id: 'usr_20', name: 'Pedro',                 email: 'pedro.integracao@next.com',    password: 'next2025', role: 'sublider',    initials: 'PE' },
+    { id: 'usr_21', name: 'Julyana',               email: 'julyana@next.com',       password: 'next2025', role: 'sublider',    initials: 'JL' },
+    { id: 'usr_22', name: 'Karol',                 email: 'karol@next.com',               password: 'next2025', role: 'sublider',    initials: 'KA' },
+    { id: 'usr_23', name: 'Thaís',                 email: 'thais@next.com',               password: 'next2025', role: 'sublider',    initials: 'TH' },
+    { id: 'usr_24', name: 'Vitin',                 email: 'vitin@next.com',               password: 'next2025', role: 'sublider',    initials: 'VI' },
+    { id: 'usr_25', name: 'Rafael Dias',           email: 'rafael@next.com',              password: 'next2025', role: 'jovem',       initials: 'RD', hasServo: true,  servoType: ["Servo", "Integracao"], age: 19 },
+    { id: 'usr_26', name: 'Bianca Torres',         email: 'bianca@next.com',              password: 'next2025', role: 'jovem',       initials: 'BT', hasServo: true,  servoType: ["Servo"], age: 18 },
+    { id: 'usr_27', name: 'Thiago Pires',          email: 'thiago@next.com',              password: 'next2025', role: 'jovem',       initials: 'TP', hasServo: true,  servoType: ["Servo"], age: 20 },
   ];
 
   async function login(email, password) {
@@ -197,17 +218,32 @@ const NextAuth = (() => {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       return session;
     } else {
-      // const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      // if (error) return null;
-      // const { data: profile } = await supabase.from('users').select('*').eq('id', data.user.id).single();
-      // const session = { ...data.user, ...profile };
-      // localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      // return session;
+      if (!supabaseClient) throw new Error('Serviço indisponível. Tente novamente mais tarde.');
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+      if (error) {
+        if (/confirm/i.test(error.message)) throw new Error('Confirme seu e-mail pelo link enviado antes de entrar.');
+        NextSecurity.recordFailedAttempt();
+        return null;
+      }
+      NextSecurity.clearAttempts();
+      return loadProfile(data.user);
     }
   }
 
-  function logout() {
+  // Lê o perfil do usuário autenticado e guarda como sessão local do app.
+  async function loadProfile(authUser) {
+    const { data, error } = await supabaseClient.from('next_users').select('data').eq('id', authUser.id).single();
+    if (error || !data) throw new Error('Perfil não encontrado. Fale com a liderança.');
+    const session = { ...data.data, id: authUser.id, email: authUser.email };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    return session;
+  }
+
+  async function logout() {
+    try { await supabaseClient?.auth.signOut(); } catch { /* sai mesmo sem rede */ }
     localStorage.removeItem(SESSION_KEY);
+    // Não deixa dados ministeriais de uma pessoa no aparelho para a próxima.
+    if (!USE_MOCK_DB) MINISTRY_TABLES.forEach((t) => localStorage.removeItem(t));
     window.location.href = 'index.html?logout=1';
   }
 
@@ -257,6 +293,7 @@ const NextAuth = (() => {
 
   function getMockUsers() {
     const stored = NextDB.getAll('next_users');
+    if (!USE_MOCK_DB) return stored.map(({ password, ...u }) => u);
     const source = stored.length > 0 ? [...stored, ...MOCK_USERS] : MOCK_USERS;
     return source.map(({ password, ...u }) => u);
   }
@@ -285,36 +322,104 @@ const NextDB = (() => {
   }
 
   async function save(collection, item) {
-    if (!item.createdAt) {
-      item = { ...item, createdAt: Date.now() };
-    }
-
     const items = getAll(collection);
     const idx = items.findIndex((i) => i.id === item.id);
     if (idx >= 0) {
       items[idx] = { ...items[idx], ...item };
     } else {
+      // Data de criação só em registro novo (edições parciais não a sobrescrevem).
+      if (!item.createdAt) item = { ...item, createdAt: Date.now() };
       items.unshift({ ...item });
     }
     localStorage.setItem(collection, JSON.stringify(items));
 
-    const cloudTables = ['next_messages', 'next_prayers', 'next_group_messages',
-                         'next_events', 'next_scales', 'next_applications',
-                         'next_products', 'next_posts', 'next_journey_requests'];
-
-    if (supabaseClient && cloudTables.includes(collection)) {
-      const { error } = await supabaseClient.from(collection).upsert(item);
-      if (error) console.error(`Erro ao enviar para ${collection}:`, error.message);
+    // O servidor mescla os campos enviados e aplica as regras de acesso.
+    if (supabaseClient && MINISTRY_TABLES.includes(collection)) {
+      // A foto de perfil vai para o Storage (campo photoPath); "photo" é só o link temporário local.
+      const { photo, ...patch } = item;
+      const cloudItem = collection === 'next_users' ? patch : item;
+      const { error } = await supabaseClient.rpc('nx_upsert', { p_table: collection, p_id: item.id, p_patch: cloudItem });
+      if (error) reportCloudError(collection, error);
     }
     return item;
+  }
+
+  function reportCloudError(collection, error) {
+    console.error(`Erro ao salvar em ${collection}:`, error.message);
+    if (typeof window.toast === 'function') {
+      window.toast('Não foi possível salvar no servidor. Verifique sua permissão ou conexão e recarregue a página.', 'error', 6000);
+    }
   }
 
   async function remove(collection, id) {
     const items = getAll(collection).filter((i) => i.id !== id);
     localStorage.setItem(collection, JSON.stringify(items));
-    if (supabaseClient) {
-      await supabaseClient.from(collection).delete().eq('id', id);
+    if (supabaseClient && MINISTRY_TABLES.includes(collection)) {
+      const { error } = await supabaseClient.from(collection).delete().eq('id', id);
+      if (error) reportCloudError(collection, error);
     }
+  }
+
+  // Baixa uma tabela ministerial (já filtrada pelas regras do servidor) para o navegador.
+  async function pullTable(table) {
+    const { data, error } = await supabaseClient.from(table).select('id,data');
+    if (error) { console.warn(`Falha ao baixar ${table}:`, error.message); return; }
+    let rows = data.map((r) => ({ ...r.data, id: r.id }));
+    if (table === 'next_users') {
+      // Diretório (nome, foto, equipes) de todos + cadastro completo de quem a pessoa pode ver.
+      const dir = await supabaseClient.from('next_users_directory').select('id,data');
+      const full = new Map(rows.map((u) => [u.id, u]));
+      rows = (dir.data || []).map((r) => full.get(r.id) || { ...r.data, id: r.id });
+      full.forEach((u, id) => { if (!rows.some((r) => r.id === id)) rows.push(u); });
+      await signPhotos(rows);
+    }
+    localStorage.setItem(table, JSON.stringify(rows));
+  }
+
+  // ── Fotos de perfil (bucket privado "avatars", pasta = id do usuário) ──
+  const PHOTO_BUCKET = 'avatars';
+  const PHOTO_MAX_PX = 512;
+  const PHOTO_LINK_SECONDS = 12 * 60 * 60;
+
+  // Troca o caminho guardado no banco por um link temporário para exibir a foto.
+  async function signPhotos(users) {
+    const paths = users.map((u) => u.photoPath).filter(Boolean);
+    if (!paths.length) return;
+    const { data, error } = await supabaseClient.storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS);
+    if (error) { console.warn('Falha ao gerar links das fotos:', error.message); return; }
+    const byPath = new Map(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+    users.forEach((u) => { if (byPath.has(u.photoPath)) u.photo = byPath.get(u.photoPath); });
+  }
+
+  // Reduz a imagem (data URL) para no máximo 512px e converte em JPEG.
+  function shrinkImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, PHOTO_MAX_PX / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Imagem inválida'))), 'image/jpeg', 0.85);
+      };
+      img.onerror = () => reject(new Error('Imagem inválida'));
+      img.src = dataUrl;
+    });
+  }
+
+  // Envia a foto ao Storage e grava o caminho no cadastro. Retorna o link temporário.
+  async function uploadPhoto(userId, dataUrl) {
+    const blob = await shrinkImage(dataUrl);
+    const path = `${userId}/${Date.now()}.jpg`;
+    const { error } = await supabaseClient.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+    if (error) throw error;
+    const previous = getOne('next_users', userId)?.photoPath;
+    const user = { id: userId, photoPath: path };
+    await signPhotos([user]);
+    await save('next_users', user);
+    if (previous) supabaseClient.storage.from(PHOTO_BUCKET).remove([previous]); // limpeza, sem esperar
+    return user.photo;
   }
 
   function getValue(key, fallback = null) {
@@ -332,51 +437,63 @@ const NextDB = (() => {
 
   async function syncFromCloud() {
     if (!supabaseClient) return;
-
-    const simpleTables = ['next_prayers', 'next_events', 'next_scales', 'next_posts'];
-    for (const table of simpleTables) {
-      const { data, error } = await supabaseClient.from(table).select('*');
-      if (data && !error) {
-        localStorage.setItem(table, JSON.stringify(data));
-      }
-    }
-
-    const messageTables = ['next_messages', 'next_group_messages'];
-    for (const table of messageTables) {
-      const { data, error } = await supabaseClient
-        .from(table)
-        .select('*')
-        .order('createdAt', { ascending: true });
-
-      if (data && !error) {
-        const normalized = data.map(msg => ({
-          ...msg,
-          createdAt: typeof msg.createdAt === 'string'
-            ? new Date(msg.createdAt).getTime()
-            : (msg.createdAt || 0)
-        }));
-        localStorage.setItem(table, JSON.stringify(normalized));
-      }
-    }
+    await Promise.all(MINISTRY_TABLES.map(pullTable));
   }
 
-  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud };
+  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto };
 })();
 
 // ---------------------------------------------------------------------------
 // Seed — popula o localStorage na primeira vez (ou repopula se estiver vazio)
 // ---------------------------------------------------------------------------
 (function seedData() {
-  // Usuários
-  if (!NextDB.getAll('next_users').length) {
+  // Usuários de teste: só no modo local. No modo real, as contas vêm do Supabase.
+  if (!USE_MOCK_DB) {
+    // nada a semear
+  } else if (!NextDB.getAll('next_users').length) {
     NextAuth.MOCK_USERS.forEach((u) => NextDB.save('next_users', u));
+  } else {
+    // Migração (modo teste): adiciona usuários novos e níveis de acesso ministerial
+    // em navegadores que já tinham dados salvos. Não sobrescreve o que a liderança alterou.
+    try {
+      const stored = NextDB.getAll('next_users');
+      const byId = new Map(stored.map((u) => [u.id, u]));
+      let changed = false;
+      NextAuth.MOCK_USERS.forEach((m) => {
+        const cur = byId.get(m.id);
+        if (!cur) { stored.push({ ...m, createdAt: Date.now() }); changed = true; }
+        else if (m.ministryAccess !== undefined && cur.ministryAccess === undefined) { cur.ministryAccess = m.ministryAccess; changed = true; }
+      });
+      // Correção do nome da coordenadora da Integração (Juliana → Julyana) em dados já salvos.
+      const julyana = byId.get('usr_21');
+      if (julyana && julyana.name === 'Juliana' && julyana.email === 'juliana@next.com') {
+        julyana.name = 'Julyana';
+        julyana.email = 'julyana@next.com';
+        changed = true;
+      }
+      // Atualiza somente os três perfis fictícios com os vínculos originais intactos.
+      // Escalas, mensagens e relatórios não são transferidos para outra equipe.
+      if (USE_MOCK_DB) {
+        const initial = {usr_14: ['Midia'], usr_18: ['Servo','Midia','Intercessao'], usr_19: ['Midia','Intercessao']};
+        for (const [id, oldTeams] of Object.entries(initial)) {
+          const account = byId.get(id);
+          const demo = NextAuth.MOCK_USERS.find(x => x.id === id);
+          if (!demo || !account?.hasServo || account.name !== demo.name || account.email !== demo.email ||
+              JSON.stringify(account.servoType) !== JSON.stringify(oldTeams)) continue;
+          account.archivedServoType2026 = account.servoType;
+          account.servoType = [...demo.servoType];
+          changed = true;
+        }
+      }
+      if (changed) localStorage.setItem('next_users', JSON.stringify(stored));
+    } catch (e) { console.warn('Migração de usuários ignorada:', e); }
   }
 
   // Posts/avisos — repopula se não houver nenhum
   const existingPosts = NextDB.getAll('next_posts');
   if (!existingPosts.length) {
     const posts = [
-      { id: 'p1', tag: 'Hoje',   title: 'Culto Next às 19h30',    text: 'Chegue um pouco antes para sentar com a galera.', time: '2h', createdAt: Date.now() - 7200000   },
+      { id: 'p1', tag: 'Hoje',   title: 'Culto Next às 19h',    text: 'Chegue um pouco antes para sentar com a galera.', time: '2h', createdAt: Date.now() - 7200000   },
       { id: 'p2', tag: 'Aviso',  title: 'Traga sua Bíblia',        text: 'A palavra de hoje vai ter leitura em grupo.',     time: '5h', createdAt: Date.now() - 18000000  },
       { id: 'p3', tag: 'Evento', title: 'Noite do Amigo',          text: 'Convide alguém para o próximo sábado.',           time: '1d', createdAt: Date.now() - 86400000  },
       { id: 'p4', tag: 'Servir', title: 'Inscrições para apoio',   text: 'Fale com um líder se quiser ajudar na recepção.', time: '2d', createdAt: Date.now() - 172800000 },
@@ -409,7 +526,7 @@ const NextDB = (() => {
     const qua = nextWeekday(3);
 
     const events = [
-      sab && { id: 'e1', date: fmtDay(sab), month: fmtMonth(sab), weekDay: fmtWeekday(sab), time: '19h30', title: 'Culto Next',                  text: 'Louvor, palavra e comunhão.',              detail: 'Encontro principal da juventude com louvor, palavra e comunhão.',         location: 'AD Fonte de Vida', audience: 'geral'          },
+      sab && { id: 'e1', date: fmtDay(sab), month: fmtMonth(sab), weekDay: fmtWeekday(sab), time: '19h', title: 'Culto Next',                  text: 'Louvor, palavra e comunhão.',              detail: 'Encontro principal da juventude com louvor, palavra e comunhão.',         location: 'AD Fonte de Vida', audience: 'geral'          },
       seg && { id: 'e2', date: fmtDay(seg), month: fmtMonth(seg), weekDay: fmtWeekday(seg), time: '20h00', title: 'Plano de leitura em grupo',     text: 'Início do plano de 7 dias no app.',        detail: 'Começo do plano devocional da semana, para acompanhar em casa.',         location: 'Online',           audience: 'jovens'         },
       sex && { id: 'e3', date: fmtDay(sex), month: fmtMonth(sex), weekDay: fmtWeekday(sex), time: '20h00', title: 'Reunião com responsáveis',      text: 'Alinhamento com líderes e pais.',          detail: 'Conversa rápida com os responsáveis sobre novidades e próximos encontros.', location: 'AD Fonte de Vida', audience: 'responsaveis'  },
       dom && { id: 'e4', date: fmtDay(dom), month: fmtMonth(dom), weekDay: fmtWeekday(dom), time: '18h30', title: 'Noite do Amigo',                text: 'Evento geral da juventude.',               detail: 'Dia para trazer um amigo e participar com a galera do Next.',            location: 'AD Fonte de Vida', audience: 'geral'          },

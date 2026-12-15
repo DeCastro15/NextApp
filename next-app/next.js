@@ -177,22 +177,22 @@ const cultStages = ["inativo", "Louvor", "Pregação", "Apelo", "Finalizado"];
 
 const permissionsByRole = {
   jovem:      ["home", "agenda", "conteudo", "loja", "oracao", "conversa", "biblerats", "perfil", "configuracoes"],
-  responsavel:["home", "agenda", "culto", "biblerats", "perfil", "configuracoes"],
+  responsavel:["home", "agenda", "culto", "perfil", "configuracoes"],
   lider:      ["home", "agenda", "culto", "conteudo", "loja", "conversa", "mensagens", "gestao", "biblerats", "perfil", "configuracoes"],
-  sublider:   ["home", "agenda", "culto", "conteudo", "loja", "conversa", "mensagens", "escalas", "gestao", "biblerats", "perfil", "configuracoes"],
+  sublider:   ["home", "agenda", "culto", "conteudo", "loja", "conversa", "mensagens", "gestao", "biblerats", "perfil", "configuracoes"],
   pastor:     ["home", "agenda", "culto", "conteudo", "loja", "conversa", "mensagens", "gestao", "biblerats", "perfil", "configuracoes"],
   missionaria:["home", "agenda", "culto", "conteudo", "loja", "conversa", "mensagens", "gestao", "biblerats", "perfil", "configuracoes"],
   admin:      ["home", "agenda", "culto", "conteudo", "loja", "gestao", "biblerats", "perfil", "configuracoes", "servos"],
 };
 
 const functionsMap = {
-  Servo: ["Porta", "Recepção", "Integração", "Manutenção", "Suporte", "Ofertório", "Sub Coordenação", "Coordenação"],
-  Midia: ["Fotografia", "Story"],
+  Servo: ["Porta", "Recepção", "Suporte", "Ofertório", "Sub Coordenação", "Coordenação"],
+  Integracao: ["Integração"],
   Intercessao: ["Intercessor(a) 1", "Intercessor(a) 2", "Intercessor(a) 3", "Intercessor(a) 4", "Intercessor(a) 5", "Intercessor(a) 6", "Intercessor(a) 7", "Intercessor(a) 8", "Intercessor(a) 9", "Intercessor(a) 10", "Coordenação"],
 };
 
 const defaultPosts = [
-  { id: "p1", tag: "Hoje", title: "Culto Next as 19h30", text: "Chegue um pouco antes para sentar com a galera.", time: "2h" },
+  { id: "p1", tag: "Hoje", title: "Culto Next às 19h", text: "Chegue um pouco antes para sentar com a galera.", time: "2h" },
   { id: "p2", tag: "Aviso", title: "Traga sua Biblia", text: "A palavra de hoje vai ter leitura em grupo.", time: "5h" },
   { id: "p3", tag: "Evento", title: "Noite do amigo", text: "Convide alguem para o proximo sabado.", time: "1d" },
   { id: "p4", tag: "Servir", title: "Inscricoes para apoio", text: "Fale com um lider se quiser ajudar na recepcao.", time: "2d" },
@@ -219,7 +219,7 @@ function buildDefaultEvents() {
   const dom = nextWeekday(0);
 
   return [
-    sab && { id: 'e1', ...fmt(sab), time: '19h30', title: 'Culto Next', text: 'Louvor, palavra e comunhão.', detail: 'Encontro principal da juventude.', location: 'AD Fonte de Vida', audience: 'geral' },
+    sab && { id: 'e1', ...fmt(sab), time: '19h', title: 'Culto Next', text: 'Louvor, palavra e comunhão.', detail: 'Encontro principal da juventude.', location: 'AD Fonte de Vida', audience: 'geral' },
     seg && { id: 'e2', ...fmt(seg), time: '20h00', title: 'Plano de leitura em grupo', text: 'Início do plano de 7 dias.', detail: 'Plano devocional da semana.', location: 'Online', audience: 'jovens' },
     sex && { id: 'e3', ...fmt(sex), time: '20h00', title: 'Reunião com responsáveis', text: 'Alinhamento com líderes e pais.', detail: 'Novidades e próximos encontros.', location: 'AD Fonte de Vida', audience: 'responsaveis' },
     dom && { id: 'e4', ...fmt(dom), time: '18h30', title: 'Noite do Amigo', text: 'Evento geral da juventude.', detail: 'Traga um amigo!', location: 'AD Fonte de Vida', audience: 'geral' },
@@ -369,7 +369,7 @@ const defaultProducts = [
 const pageTitle = document.querySelector("#pageTitle");
 const navButtons = [...document.querySelectorAll("[data-target]")];
 const views = [...document.querySelectorAll(".view")];
-const profileStorageKey = `nextYouthProfile:${currentUser.id}`;
+
 
 let profilePhotoData = "";
 let chatTargetName = "";
@@ -379,12 +379,17 @@ let shopProductImageData = "";
 let currentAgendaFilter = 'todos';
 let selectedThreadId = "";
 
+// O cargo é uma identificação. A administração vem do acesso ministerial.
 function canManage() {
-  return ["pastor", "missionaria", "lider", "sublider", "admin"].includes(currentUser.role);
+  return getMinistryAccess().level === 'geral';
 }
 
 function canSeeServantStatus() {
-  return ["pastor", "missionaria", "lider", "sublider", "admin"].includes(currentUser.role);
+  return ['geral','coordenacao'].includes(getMinistryAccess().level);
+}
+
+function hasTeam(user = currentUser) {
+  return !!user.hasServo && servantCoordIds(user).length > 0;
 }
 
 function canManageAll() {
@@ -398,29 +403,51 @@ function hasCompletedRequiredJourney(userId) {
 
 function hasServingAccess(user = currentUser) {
   if (!user) return false;
+  if(user.role==='jovem'&&dbApi.getOne('next_servo_files',user.id)?.periods?.length)return true;
   if (user.hasServo) return true;
   return user.role === "jovem" && hasCompletedRequiredJourney(user.id);
 }
 
 function allowedViews() {
-  const base = [...(permissionsByRole[currentUser.role] || permissionsByRole.jovem)];
-  if (hasServingAccess(currentUser) && !base.includes("servir")) base.push("servir");
-  if (currentUser.hasServo && !base.includes("servos")) base.push("servos");
-  if (currentUser.hasServo && !base.includes("grupos")) base.push("grupos"); 
-  if (canManage() && !base.includes("grupos")) base.push("grupos");
-  return base;
+  const base = new Set(permissionsByRole[currentUser.role] || permissionsByRole.jovem);
+  const { level } = getMinistryAccess();
+  base.delete('gestao');
+  base.delete('servos');
+  if (hasServingAccess()) base.add('servir');
+  if (hasTeam() || level) {
+    base.add('servos');
+    base.add('grupos');
+  }
+  if (level === 'geral' || level === 'coordenacao') {
+    base.add('gestao');
+    base.add('escalas');
+  }
+  return [...base];
 }
 
 function canView(target) {
   return allowedViews().includes(target);
 }
 
+// Preserva registros históricos no armazenamento. Não reclassificar escalas nem relatórios antigos.
+function archivedTeam(id) {
+  return ['Midia', 'Louvor', 'Apoio'].includes(id);
+}
 function getAll(collection, fallback = []) {
   const items = dbApi?.getAll(collection) || [];
+  if (collection === 'next_scales' || collection === 'next_applications') return items.filter(x => !archivedTeam(x.dept));
+  if (collection === 'next_attendance') {
+    const hidden = new Set(dbApi.getAll('next_scales').filter(x => archivedTeam(x.dept)).map(x => x.id));
+    return items.filter(a => !hidden.has(a.scaleId));
+  }
   return items.length ? items : fallback;
 }
 
 function saveItem(collection, item) {
+  if(collection==='next_users'&&item.id&&!item.createdAt){
+    const before=dbApi.getOne(collection,item.id);
+    if(before?.createdAt)item={...item,createdAt:before.createdAt};
+  }
   return dbApi?.save(collection, item);
 }
 
@@ -442,7 +469,13 @@ function uniqueById(items) {
 }
 
 function getUsers() {
-  return uniqueById(authApi?.getMockUsers?.() || []);
+  return uniqueById(authApi?.getMockUsers?.() || []).map(u => {
+    // O diretório esconde o ano de nascimento ("0000-MM-DD"): nesse caso não há idade.
+    if(u.birthday&&!u.birthday.startsWith('0000'))u={...u,age:ageNext(u.birthday)};
+    if (!u.servoType?.length) return u;
+    const servoType = servantCoordIds(u);
+    return {...u, servoType, hasServo: Boolean(u.hasServo && servoType.length)};
+  });
 }
 
 function getPosts() {
@@ -581,22 +614,17 @@ function formatAudience(audience) {
 }
 
 function formatServoType(types) {
-  if (!types || !types.length) return "Servo";
-  const hasServo = types.includes("Servo");
-  const hasMidia = types.includes("Midia");
-  const hasInt = types.includes("Intercessao");
-
-  if (hasServo && hasMidia && hasInt) return "Geral";
-  if (hasServo && hasMidia) return "Servo e Mídia";
-  if (hasServo && hasInt) return "Servo e Intercessão";
-  if (hasMidia && hasInt) return "Mídia e Intercessão"; 
-  return types.join(", ");
+  const access = getMinistryAccess();
+  const ids = servantCoordIds({servoType: types}).filter(id => access.level !== "coordenacao" || access.coordIds.includes(id));
+  if (!ids.length) return "Sem equipe";
+  const names = ids.map(coordName);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : names[0];
 }
 
 function audienceAllowed(audience) {
   const value = audience || "geral";
-  if (canManageAll() || currentUser.role === "lider") return true;
-  if (value === "servos") return Boolean(currentUser.hasServo);
+  if (canManage() || canManageAll() || currentUser.role === "lider") return true;
+  if (value === "servos") return hasTeam() || canUseMinistryTools();
   if (currentUser.role === "responsavel") return ["geral", "responsaveis", "jovens"].includes(value);
   return ["geral", "jovens"].includes(value);
 }
@@ -685,20 +713,39 @@ function markPrayerAsSeen() {
   updatePrayerBadge();
 }
 
+function toggleMenu(open) {
+  const mobile = window.matchMedia('(max-width:980px)').matches;
+  const expanded = mobile && !!open;
+  document.body.classList.toggle('menu-open', expanded);
+  const sidebar = document.getElementById('sidebar');
+  const btn = document.getElementById('menuToggle');
+  btn.setAttribute('aria-expanded', String(expanded));
+  sidebar.style.visibility = mobile && !expanded ? 'hidden' : '';
+  sidebar.setAttribute('aria-hidden', String(mobile && !expanded));
+  if (expanded) sidebar.querySelector('.nav-item.active')?.focus();
+}
+
 function setupPermissions() {
-  navButtons.forEach((button) => {
-    button.classList.toggle("hidden", !canView(button.dataset.target));
-  });
-
-  document.querySelectorAll(".quick-card[data-target]").forEach((button) => {
-    button.classList.toggle("hidden", !canView(button.dataset.target));
-  });
-
-  views.forEach((view) => view.classList.toggle("blocked-view", !canView(view.id)));
-
-  if (!canView("home")) {
-    setView(allowedViews()[0]);
+  const allowed = new Set(allowedViews());
+  for (const btn of navButtons) {
+    const show = allowed.has(btn.dataset.target);
+    btn.classList.toggle('hidden',!show);
+    btn.setAttribute('aria-hidden',String(!show));
+    btn.disabled = !show;
   }
+  views.forEach(view => view.classList.toggle('blocked-view',!allowed.has(view.id)));
+  const general = canManage();
+  const team = canSeeServantStatus();
+  document.querySelectorAll('#gestao .panel-form').forEach(panel => {
+    const teamOnly = panel.id === 'servoForm' || !!panel.querySelector('#applicationsAdminList');
+    panel.classList.toggle('hidden', !(teamOnly ? team : general));
+  });
+  const heading = document.querySelector('#gestao .section-head h2');
+  if (heading) heading.textContent = general ? 'Adicionar conteúdo' : 'Minha equipe';
+  const label = document.querySelector('.nav-item[data-target="gestao"]');
+  if (label) label.textContent = general ? 'Gestão' : 'Gerir equipe';
+  const active = views.find(v => v.classList.contains('active'));
+  if (active && !allowed.has(active.id)) setView('home');
 }
 
 function setView(target) {
@@ -708,15 +755,23 @@ function setView(target) {
   views.forEach((view) => view.classList.toggle("active", view.id === target));
   navButtons.forEach((button) => {
     button.classList.toggle("active", button.dataset.target === target);
+    if (button.dataset.target === target) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
   });
 
-  pageTitle.textContent = nextView.dataset.title || "Next";
-  document.body.classList.remove("menu-open");
+  pageTitle.textContent = target === "gestao" && !canManage() ? "Gerir equipe" : nextView.dataset.title || "Next";
+  const wasOpen = document.body.classList.contains('menu-open');
+  toggleMenu(false);
+  if (wasOpen) {
+    pageTitle.tabIndex = -1;
+    pageTitle.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
 
   if (target === "conversa") {
     markMessagesAsSeen();
     // Garante que o toggle anônimo some para liderança ao abrir a aba
-    const isStaff = ["lider", "pastor", "missionaria", "admin", "sublider"].includes(currentUser.role);
+    const isStaff = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
     const anonToggle = document.querySelector(".anon-toggle");
     if (anonToggle) anonToggle.style.display = isStaff ? "none" : "";
   }
@@ -732,7 +787,10 @@ function setView(target) {
     renderDynamicScaleFields();
   }
   if (target === "servos") {
+    initServoTabs();
+    if(document.querySelector('.servos-tab.active')?.dataset.stab==='meu-ministerio')myMinistry();
     renderMyScales();
+    renderMyAttendance();
   }
   if (target === "biblerats") renderBibleRats();
 
@@ -751,12 +809,12 @@ function setupSessionUi() {
   // Esconde botão anônimo para liderança (eles não mandam mensagens anônimas)
   const anonToggle = document.querySelector(".anon-toggle");
   if (anonToggle) {
-    const isStaff = ["lider", "pastor", "missionaria", "admin", "sublider"].includes(currentUser.role);
+    const isStaff = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
     anonToggle.style.display = isStaff ? "none" : "";
   }
 
   // Ajusta label do quick-card de conversa conforme o role
-  const isLeader = ["lider", "pastor", "missionaria", "admin", "sublider"].includes(currentUser.role);
+  const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
   const conversaCard = document.querySelector('.quick-card[data-target="conversa"]');
   if (conversaCard) {
     const label = conversaCard.querySelector('strong');
@@ -916,14 +974,14 @@ function renderAgendaFilterOptions() {
   const filterEl = document.querySelector("#agendaFilter");
   if (!filterEl) return;
 
-  if (currentUser.role === "jovem" && !currentUser.hasServo) {
+  if (currentUser.role === "jovem" && !hasTeam() && !canUseMinistryTools()) {
     filterEl.style.display = "none";
     return;
   }
 
   let options = `<option value="todos">Filtro: Todos</option>`;
   
-  if (canManageAll() || currentUser.role === "lider") {
+  if (canManage() || canManageAll() || currentUser.role === "lider") {
     options += `
       <option value="geral">Geral</option>
       <option value="jovens">Jovens</option>
@@ -937,7 +995,7 @@ function renderAgendaFilterOptions() {
       <option value="jovens">Jovens</option>
       <option value="responsaveis">Responsáveis</option>
     `;
-  } else if (currentUser.role === "jovem" && currentUser.hasServo) {
+  } else if (hasTeam() || canUseMinistryTools()) {
     options += `
       <option value="geral">Geral</option>
       <option value="jovens">Jovens</option>
@@ -1247,7 +1305,7 @@ function addCellEventsForUser(cellId, userId) {
 
     // Também cria para o responsável, se houver
     const allUsers = authApi?.getMockUsers?.() || [];
-    const responsible = allUsers.find(u => u.role === 'responsavel' && u.childName === currentUser.name);
+    const child=personNext(userId),responsible=allUsers.find(u=>u.role==='responsavel'&&child?.guardianState==='confirmed'&&child.guardianId===u.id);
     if (responsible) {
       const evId = `cell_resp_${cellId}_${responsible.id}_${unlockedDate.getTime()}`;
       dbApi?.save('next_events', {
@@ -1762,6 +1820,7 @@ function resetContentForm(clearMessage = true) {
 
 function saveContentItem(event) {
   event.preventDefault();
+  if (!canManage()) return;
 
   const type = document.querySelector("#contentType").value;
   const originalType = document.querySelector("#contentOriginalType").value;
@@ -1913,7 +1972,7 @@ function deleteContentItem(type, id) {
 }
 
 function canManageShop() {
-  return ["lider", "admin", "pastor", "missionaria"].includes(currentUser.role);
+  return canManage();
 }
 
 function renderShop() {
@@ -2111,7 +2170,7 @@ function renderYoungChat() {
   const chatWindow = document.querySelector("#chatWindow");
   if (!chatWindow) return;
 
-  const isLeader = ["lider", "pastor", "missionaria", "admin", "sublider"].includes(currentUser.role);
+  const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
   
   const anonToggle = document.querySelector(".anon-toggle");
   if (anonToggle) anonToggle.style.display = isLeader ? "none" : "flex";
@@ -2168,8 +2227,8 @@ function renderYoungChat() {
 let currentGroupId = "Geral";
 const groupNames = {
   "Geral": "Geral (Todos os Servos)",
-  "Servo": "Equipe de Apoio (Servos)",
-  "Midia": "Equipe de Mídia",
+  "Servo": "Equipe de Servos",
+  "Integracao": "Equipe de Integração",
   "Intercessao": "Equipe de Intercessão"
 };
 
@@ -2180,7 +2239,7 @@ function renderGroupList() {
   const today = new Date().getDate();
   const cultStatus = getValue("next_cult_status", "inativo");
   const allScales = getAll("next_scales", []);
-  const events = getEvents();
+  const events = scaleEvents().filter(e => audienceAllowed(e.audience));
 
   let myGroups = [];
   let isAnyEventValid = false;
@@ -2189,7 +2248,7 @@ function renderGroupList() {
   todayDate.setHours(0, 0, 0, 0);
 
   const upcomingEvents = events.filter(e => {
-    const eventDate = new Date(todayDate.getFullYear(), todayDate.getMonth(), Number(e.date));
+    const eventDate = new Date(parseEventDate(e));
     const diffMs = eventDate - todayDate;
     const diffDays = Math.round(diffMs / 86400000);
 
@@ -2198,14 +2257,14 @@ function renderGroupList() {
   });
 
   if (upcomingEvents.length > 0) {
-    if (canManage()) {
-      myGroups = ["Geral", "Servo", "Midia", "Intercessao"];
+    if (canUseMinistryTools()) {
+      myGroups = ["Geral", ...visibleCoordIds()];
       isAnyEventValid = true;
     } else {
       const myUpcomingScales = allScales.filter(scale => {
         const isUpcoming = upcomingEvents.some(e => e.id === scale.eventId);
         const isAssigned = scale.assignments.some(a => a.userId === currentUser.id);
-        return isUpcoming && isAssigned;
+        return isUpcoming && isAssigned && isServoSchedulable(currentUser.id,scale.dept);
       });
 
       if (myUpcomingScales.length > 0) {
@@ -2242,7 +2301,7 @@ function renderGroupList() {
     return `
       <button class="leader-item ${active}" type="button" data-group-target="${groupId}">
         <span class="leader-avatar" style="background: var(--blue);">#</span>
-        <span class="leader-label"><strong>${groupNames[groupId]}</strong></span>
+        <span class="leader-label"><strong>${escapeHtml(groupNames[groupId] || coordName(groupId))}</strong></span>
       </button>
     `;
   }).join("");
@@ -2262,7 +2321,7 @@ function renderGroupChat() {
      return;
   }
 
-  if (titleEl) titleEl.textContent = groupNames[currentGroupId];
+  if (titleEl) titleEl.textContent = groupNames[currentGroupId] || coordName(currentGroupId);
 
   const allMsgs = getAll("next_group_messages", []).filter(m => m.groupId === currentGroupId);
   const orderedMsgs = allMsgs
@@ -2353,22 +2412,25 @@ function saveYoungMessage(text) {
 }
 
 function renderRoleAdminOptions() {
+  if (!canManage()) return;
   const users = getUsers();
   const selectEl = document.querySelector("#userToChangeRole");
   if (!selectEl) return;
-  selectEl.innerHTML = users
-    .map((user) => `<option value="${user.id}">${user.name} (${roleLabels[user.role] || "Jovem"})</option>`)
+  selectEl.innerHTML = users.filter(u => u.id !== currentUser.id)
+    .map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name)} (${roleLabels[user.role] || "Jovem"})</option>`)
     .join("");
 }
 
 function changeUserRole(event) {
   event.preventDefault();
+  if (!canManage()) return;
   const userId = document.querySelector("#userToChangeRole").value;
   const newRole = document.querySelector("#newUserRole").value;
   const user = getUsers().find((item) => item.id === userId);
   
   if (!user) return;
 
+  if (userId === currentUser.id || !Object.hasOwnProperty.call(roleLabels,newRole)) return;
   saveItem("next_users", { ...user, role: newRole });
   document.querySelector("#roleChangeMessage").textContent = `Cargo de ${user.name} atualizado com sucesso!`;
   renderRoleAdminOptions();
@@ -2529,22 +2591,7 @@ function getBaseProfile() {
 }
 
 function getProfileFromStorage() {
-  try {
-    const localProfile = JSON.parse(localStorage.getItem(profileStorageKey)) || {};
-    // Se tiver foto/nome no currentUser (vindos do Supabase no login), usa também
-    const fromSession = {
-      name: currentUser.name || "",
-      photo: currentUser.photo || "",
-      age: currentUser.age || "",
-      phone: currentUser.phone || "",
-      birthday: currentUser.birthday || "",
-      responsible: currentUser.responsible || "",
-      city: currentUser.city || "",
-    };
-    return { ...getBaseProfile(), ...fromSession, ...localProfile };
-  } catch {
-    return getBaseProfile();
-  }
+  return {...getBaseProfile(),...currentUser,...personNext(currentUser.id),role:roleLabels[currentUser.role]};
 }
 
 function getProfileInitials(name) {
@@ -2587,6 +2634,17 @@ function fillProfileForm(profile) {
   document.querySelector("#profileAge").value = profile.age || "";
   document.querySelector("#profileBirthday").value = profile.birthday || "";
   document.querySelector("#profilePhone").value = profile.phone || "";
+  const youth=currentUser.role==='jovem';
+  elNext('guardianFields').style.display=youth?'grid':'none';
+  elNext('guardianPhone').value=profile.guardianPhone||'';
+  elNext('guardianEmail').value=profile.guardianEmail||'';
+  elNext('guardianStatus').textContent=({confirmed:'Vínculo confirmado',rejected:'Indicação recusada. Confira e altere os dados.',pending:'Aguardando confirmação da liderança'})[profile.guardianState]||'';
+  elNext('cellCurrent').textContent=nextCell(profile);
+  elNext('requestCell').innerHTML='<option value="">Manter célula atual</option>'+window.NEXT_CELLS.filter(c=>c.id!==profile.cellId).map(c=>`<option value="${c.id}">Solicitar · ${escapeHtml(c.name)}</option>`).join('');
+  const birth=elNext('profileBirthday'),age=elNext('profileAge');
+  birth.max=todayIso();
+  birth.oninput=()=>{age.readOnly=!!birth.value;if(birth.value)age.value=ageNext(birth.value);};
+  birth.oninput();
   
   const respGroup = document.querySelector("#responsibleFieldGroup");
   const respInput = document.querySelector("#profileResponsible");
@@ -2600,7 +2658,7 @@ function fillProfileForm(profile) {
       respGroup.style.display = "grid";
       respGroup.childNodes[0].textContent = "Responsável por";
       respInput.placeholder = "Nome do filho / jovem";
-      respInput.value = profile.responsible || "";
+      respInput.value=getUsers().filter(u=>u.guardianId===currentUser.id&&u.guardianState==='confirmed').map(u=>u.name).join(', ');respInput.readOnly=true;
     } else {
       respGroup.style.display = "grid";
       respGroup.childNodes[0].textContent = "Responsável";
@@ -2624,32 +2682,26 @@ function saveProfile(event) {
     birthday: document.querySelector("#profileBirthday").value,
     phone: document.querySelector("#profilePhone").value.trim(),
     responsible: document.querySelector("#profileResponsible").value.trim(),
-    role: document.querySelector("#profileRole").value.trim() || roleLabels[currentUser.role],
+
     photo: profilePhotoData,
     city: document.querySelector("#profileCity")?.value || "",
     };
-
-  localStorage.setItem(profileStorageKey, JSON.stringify(profile));
-  authApi?.updateSession(profile);
-  localStorage.setItem(profileStorageKey, JSON.stringify(profile));
-  authApi?.updateSession(profile);
-
-  // Salva no banco (local + nuvem via NextDB.save)
-  const existingUser = dbApi?.getOne("next_users", currentUser.id) || currentUser;
-  const updatedUser = { ...existingUser, ...profile, id: currentUser.id };
-  saveItem("next_users", updatedUser);
-
-  // Se Supabase estiver ativo, persiste foto e nome na nuvem
-  if (typeof supabaseClient !== 'undefined' && supabaseClient && !USE_MOCK_DB) {
-    supabaseClient
-      .from('next_users')
-      .upsert({ id: currentUser.id, name: profile.name, photo: profile.photo, phone: profile.phone, age: profile.age, birthday: profile.birthday })
-      .then(({ error }) => {
-        if (error) console.error('Erro ao salvar perfil na nuvem:', error.message);
-      });
-  }
-
-  applyProfile(profile);
+  if(!profile.name)return alert('Informe seu nome.');
+  if(profile.birthday)profile.age=ageNext(profile.birthday);
+  if(profile.age!==''&&profile.age<13)return alert('Confira a data de nascimento. Idade mínima de 13 anos.');
+  if(currentUser.role==='jovem'){
+    if(profile.age && profile.age<18&&!profile.responsible)return alert('Informe o responsável.');
+    profile.guardianPhone=elNext('guardianPhone').value.trim();
+    profile.guardianEmail=elNext('guardianEmail').value.trim();
+    const c=window.NEXT_CELLS.find(c=>c.id===elNext('requestCell').value);
+    if(c){
+     for(const a of getAll('next_cell_interests',[]).filter(a=>a.userId===currentUser.id&&a.status==='pending'))saveItem('next_cell_interests',{...a,status:'cancelled'});
+     saveItem('next_cell_interests',{id:uidNext(),cellId:c.id,cellName:c.name,userId:currentUser.id,userName:profile.name,userCity:profile.city,createdAt:Date.now(),status:'pending'});
+     toast('Solicitação de célula enviada à liderança.','success');
+    }
+  }else delete profile.responsible;
+  savePersonal(currentUser.id,profile,true);
+  fillProfileForm(getProfileFromStorage());
   document.querySelector("#profileMessage").textContent =
     USE_MOCK_DB ? "Perfil salvo neste navegador." : "Perfil salvo na nuvem! ✓";
   }
@@ -2662,7 +2714,7 @@ function renderEventAudienceOptions() {
     ["responsaveis", "Somente responsaveis"],
     ["servos", "Somente servos"],
   ];
-  if (canManageAll()) options.push(["lideres", "Somente lideres"]);
+  if (canManage()) options.push(["lideres", "Somente lideres"]);
 
   document.querySelector("#eventAudience").innerHTML = options
     .map(([value, label]) => `<option value="${value}">${label}</option>`)
@@ -2671,35 +2723,65 @@ function renderEventAudienceOptions() {
 
 function renderServoOptions() {
   if (!canSeeServantStatus()) return;
-  const jovens = getUsers().filter((user) => user.role === "jovem");
+  const access = getMinistryAccess();
+  const jovens = getUsers().filter(user => user.role === "jovem" && (access.level === "geral" || canEditServo(user, access)));
   const selectEl = document.querySelector("#servoUser");
   if (!selectEl) return;
+
+  // Áreas de atuação = coordenações cadastradas (vínculos independentes)
+  const checksEl = document.querySelector("#servoDeptChecks");
+  if (checksEl) {
+    checksEl.innerHTML = getCoordinations().filter(c => c.id !== "Servo").map(c => `
+      <label class="toggle-row" style="flex: 1; min-width: 110px;">
+        <input type="checkbox" class="servo-dept-check" value="${escapeHtml(c.id)}" />
+        <span>${escapeHtml(c.name)}</span>
+      </label>`).join("");
+    if (!selectEl._deptSync) {
+      selectEl._deptSync = true;
+      selectEl.addEventListener("change", () => {
+        const u = getUsers().find(x => x.id === selectEl.value);
+        const types = u?.servoType || [];
+        document.querySelectorAll(".servo-dept-check").forEach(c => { c.checked = types.includes(c.value); });
+      });
+    }
+  }
   selectEl.innerHTML = jovens
     .map((user) => {
        const typeStr = user.hasServo ? ` - Ativo (${formatServoType(user.servoType)})` : "";
        return `<option value="${user.id}">${user.name}${typeStr}</option>`;
     })
     .join("");
+  document.querySelectorAll(".servo-dept-check").forEach(c => {
+    c.disabled = !canEditCoordination(c.value,access);
+    c.closest("label").style.display = c.disabled ? "none" : "";
+  });
+  selectEl.dispatchEvent(new Event("change"));
 }
 
 function giveServoRole(event) {
   event.preventDefault();
+  if (!canSeeServantStatus()) return;
   const userId = document.querySelector("#servoUser").value;
   const user = getUsers().find((item) => item.id === userId);
   if (!user) return;
 
   const checks = Array.from(document.querySelectorAll(".servo-dept-check"));
-  const types = [];
+  const access = getMinistryAccess();
+  if (access.level !== 'geral' && !canEditServo(user, access)) return;
+  const types = servantCoordIds(user).filter(id => !canEditCoordination(id,access));
   checks.forEach(c => {
-    if (c.checked || c.value === "Servo") types.push(c.value);
+    if (c.checked && canEditCoordination(c.value,access)) types.push(c.value);
   });
 
-  saveItem("next_users", { ...user, hasServo: true, servoType: types });
-  document.querySelector("#servoMessage").textContent = `${user.name} atualizado como ${formatServoType(types)}.`;
+  if(!types.length&&!confirm('Encerrar os vínculos e arquivar a ficha?'))return;
+  if(!changeTeams(user.id,types))return toast('Para incluir, aprove a inscrição na equipe de destino.','warn');
+  elNext('servoMessage').textContent=user.name+(types.length?' · '+formatServoType(types):' · Ficha arquivada');
+  renderServoFichas();renderServoReports();renderNotices();
   renderServoOptions();
 }
 
 function renderPrayerAdminList() {
+  if (!canManage()) return;
   const prayers = getPrayers().filter(p => !p.reply).slice(0, 20);
   const list = document.querySelector("#prayerAdminList");
   if (!list) return;
@@ -2824,7 +2906,7 @@ function renderApplicationsList() {
   if (!list) return;
   
   // Puxa as inscrições que ainda não foram resolvidas
-  const apps = getAll("next_applications", []).filter(a => a.status === "pending");
+  const apps = getAll("next_applications", []).filter(a => a.status === "pending" && canEditCoordination(a.dept));
 
   list.innerHTML = apps.length
     ? apps.map(app => `
@@ -2832,7 +2914,7 @@ function renderApplicationsList() {
           <div style="display: flex; justify-content: space-between; align-items: start;">
             <div>
               <strong style="font-size: 1.05rem;">${app.userName}</strong>
-              <span style="display: block; font-size: 0.8rem; color: var(--blue); font-weight: 800; text-transform: uppercase;">Deseja: ${app.dept}</span>
+              <span style="display: block; font-size: 0.8rem; color: var(--blue); font-weight: 800; text-transform: uppercase;">Deseja: ${escapeHtml(coordName(app.dept))}</span>
             </div>
             <span class="small-badge">${app.userAge}</span>
           </div>
@@ -2848,18 +2930,21 @@ function renderApplicationsList() {
 }
 
 function renderAdminLists() {
-  if (!canManage()) return;
-  renderEventAudienceOptions();
+  if (!canSeeServantStatus()) return;
   renderServoOptions();
-  renderPrayerAdminList();
   renderApplicationsList();
+  if (!canManage()) return;
+  renderGuardians();
+  renderEventAudienceOptions();
+  renderPrayerAdminList();
   renderCellPendingList();
   renderCellWeekPanel();
   renderJourneyApprovalList();
-  if (canManageAll()) renderRoleAdminOptions();
+  renderRoleAdminOptions();
 }
 
 function renderCellPendingList() {
+  if (!canManage()) return;
   const container = document.querySelector("#cellPendingAdminList");
   if (!container) return;
 
@@ -2879,7 +2964,7 @@ function renderCellPendingList() {
       <article class="admin-list-item" style="gap:8px;">
         <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
           <div>
-            <strong style="font-size:1.05rem;">${item.userName}</strong>
+            <strong style="font-size:1.05rem;">${escapeHtml(item.userName)}</strong>
             <span style="display:block;font-size:0.8rem;color:var(--blue);font-weight:800;text-transform:uppercase;">
               ${item.cellName} · ${item.userCity || "Cidade não informada"}
             </span>
@@ -2890,10 +2975,10 @@ function renderCellPendingList() {
         </div>
         ${cell ? `<p style="font-size:0.82rem;color:var(--muted);">📅 ${cell.day} às ${cell.time} · 📍 ${cell.location}</p>` : ""}
         <div class="btn-row">
-          <button class="primary-button compact btn-confirm-cell" data-interest-id="${item.id}" data-user-name="${item.userName}" type="button">
+          <button class="primary-button compact btn-confirm-cell" data-interest-id="${item.id}" data-user-name="${escapeHtml(item.userName)}" type="button">
             Confirmar presença
           </button>
-          <button class="ghost-button btn-contact-cell" data-interest-id="${item.id}" data-user-id="${item.userId}" data-user-name="${item.userName}" type="button">
+          <button class="ghost-button btn-contact-cell" data-interest-id="${item.id}" data-user-id="${item.userId}" data-user-name="${escapeHtml(item.userName)}" type="button">
             Entrar em contato
           </button>
         </div>
@@ -2904,6 +2989,7 @@ function renderCellPendingList() {
 
 function savePost(event) {
   event.preventDefault();
+  if (!canManage()) return;
   const title = document.querySelector("#postTitle").value.trim();
   const text = document.querySelector("#postText").value.trim();
   if (!title || !text) return;
@@ -2924,6 +3010,7 @@ function savePost(event) {
 
 function saveEvent(event) {
   event.preventDefault();
+  if (!canManage()) return;
   const day = document.querySelector("#eventDate").value;
   const title = document.querySelector("#eventTitle").value.trim();
   if (!day || !title) return;
@@ -2949,6 +3036,7 @@ function saveEvent(event) {
 
 function saveProduct(event) {
   event.preventDefault();
+  if (!canManage()) return;
   const title = document.querySelector("#productTitle").value.trim();
   if (!title) return;
 
@@ -3101,147 +3189,411 @@ function renderMyPrayers() {
   }
 }
 
+// ══════════════════════════════════════════════════
+//  ESCALAS (Fase 3) — sábados de culto, edição, disponibilidade e PNG mensal
+//  Escalas de sábado usam eventId "sab-AAAA-MM-DD": a data é igual em todos os
+//  aparelhos, sem depender dos eventos da Agenda (que ficam no navegador).
+// ══════════════════════════════════════════════════
+const SERVICE_PREFIX = 'sab-';
+const MONTHS_PT = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+const SERVICE_TIME = '19h';
+
+function serviceEvent(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return { id: SERVICE_PREFIX + iso, iso, date: String(d), month: MONTHS_PT[m - 1], year: y,
+    weekDay: 'sábado', time: SERVICE_TIME, title: 'Culto Next', isService: true };
+}
+
+function saturdaysOf(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const out = [];
+  for (const d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() === 6) out.push(isoLocal(d));
+  }
+  return out;
+}
+
+// Data (AAAA-MM-DD) de uma escala; vazia para escalas antigas ligadas a eventos da Agenda.
+function scaleIso(scale) {
+  if (scale?.date) return scale.date;
+  if (scale?.eventId?.startsWith(SERVICE_PREFIX)) return scale.eventId.slice(SERVICE_PREFIX.length);
+  const ev = getAll('next_events', defaultEvents).find(e => e.id === scale?.eventId);
+  return ev ? isoLocal(new Date(parseEventDate(ev))) : '';
+}
+
+// Eventos da Agenda + sábados que têm escala. Usado em toda busca de "evento da escala".
+function scaleEvents() {
+  const base = getAll('next_events', defaultEvents);
+  const ids = new Set(base.map(e => e.id));
+  const extra = [...new Set(getAll('next_scales', []).map(s => s.eventId)
+    .filter(id => id?.startsWith(SERVICE_PREFIX) && !ids.has(id)))];
+  return [...base, ...extra.map(id => serviceEvent(id.slice(SERVICE_PREFIX.length)))];
+}
+
+function findScale(eventId, dept) {
+  return getAll('next_scales', []).find(s => s.eventId === eventId && s.dept === dept) || null;
+}
+
+function isUnavailable(user, iso) {
+  return !!iso && (user?.unavailable || []).includes(iso);
+}
+
 function populateScaleEvents() {
-  const selectEl = document.querySelector("#scaleEventSelect");
-  if (!selectEl) return;
-  selectEl.innerHTML = getEvents().map(e => `<option value="${e.id}">${e.title} - Dia ${e.date}</option>`).join("");
+  const selectEl = document.querySelector('#scaleEventSelect');
+  const monthSel = document.querySelector('#scaleMonthSelect');
+  if (!selectEl || !monthSel) return;
+
+  // Coordenações que a pessoa pode escalar (liderança geral: todas; coordenador: as suas)
+  const deptSel = document.querySelector('#scaleDeptSelect');
+  if (deptSel) {
+    const allowed = manageableCoordIds();
+    const current = deptSel.value;
+    deptSel.innerHTML = getCoordinations().filter(c => allowed.includes(c.id))
+      .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    if (allowed.includes(current)) deptSel.value = current;
+  }
+
+  // Mês anterior até 3 meses à frente
+  const now = new Date();
+  const months = [-1, 0, 1, 2, 3].map(n => {
+    const d = new Date(now.getFullYear(), now.getMonth() + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const keepMonth = monthSel.value;
+  monthSel.innerHTML = months.map(m => `<option value="${m}">${escapeHtml(formatMonthKey(m))}</option>`).join('');
+  monthSel.value = months.includes(keepMonth) ? keepMonth : currentMonthKey();
+  fillScaleDates();
+}
+
+// Sábados do mês (com indicação de escala publicada) e, à parte, outros eventos da Agenda.
+function fillScaleDates() {
+  const selectEl = document.querySelector('#scaleEventSelect');
+  const month = document.querySelector('#scaleMonthSelect')?.value || currentMonthKey();
+  const dept = document.querySelector('#scaleDeptSelect')?.value;
+  const keep = selectEl.value;
+  const today = todayIso();
+  const sats = saturdaysOf(month);
+  const label = iso => { const [, m, d] = iso.split('-'); return `Sábado ${d}/${m}`; };
+  const others = getEvents().filter(e => !e.isService);
+  selectEl.innerHTML =
+    `<optgroup label="Sábados de culto">${sats.map(iso => {
+      const done = dept && findScale(SERVICE_PREFIX + iso, dept);
+      return `<option value="${SERVICE_PREFIX + iso}">${label(iso)}${done ? ' · publicada' : ''}${iso < today ? ' · passado' : ''}</option>`;
+    }).join('')}</optgroup>` +
+    (others.length ? `<optgroup label="Outros eventos da Agenda">${others.map(e =>
+      `<option value="${escapeHtml(e.id)}">${escapeHtml(e.title)} - Dia ${escapeHtml(e.date)}</option>`).join('')}</optgroup>` : '');
+  const values = [...selectEl.options].map(o => o.value);
+  selectEl.value = values.includes(keep) ? keep : (sats.find(iso => iso >= today) ? SERVICE_PREFIX + sats.find(iso => iso >= today) : values[0]);
+
+  // Calendário: um botão por sábado, marcado quando já há escala da equipe
+  const cal = document.querySelector('#scaleSaturdays');
+  if (cal) {
+    cal.innerHTML = sats.map(iso => {
+      const id = SERVICE_PREFIX + iso;
+      const done = dept && findScale(id, dept);
+      return `<button type="button" class="scale-day${done ? ' done' : ''}${selectEl.value === id ? ' active' : ''}" data-scale-day="${id}">
+        <strong>${iso.slice(8)}</strong><span>${done ? 'Publicada' : 'Sem escala'}</span></button>`;
+    }).join('');
+    cal.onclick = e => {
+      const b = e.target.closest('[data-scale-day]');
+      if (!b) return;
+      selectEl.value = b.dataset.scaleDay;
+      renderDynamicScaleFields();
+    };
+  }
 }
 
 function renderDynamicScaleFields() {
-  const dept = document.querySelector("#scaleDeptSelect")?.value;
-  const eventId = document.querySelector("#scaleEventSelect")?.value;
-  const container = document.querySelector("#dynamicFunctionsContainer");
-  
-  const msgEl = document.querySelector("#scaleMessage");
-  if (msgEl) msgEl.textContent = "";
-
+  const dept = document.querySelector('#scaleDeptSelect')?.value;
+  const eventId = document.querySelector('#scaleEventSelect')?.value;
+  const container = document.querySelector('#dynamicFunctionsContainer');
+  const msgEl = document.querySelector('#scaleMessage');
+  if (msgEl) msgEl.textContent = '';
+  document.querySelectorAll('#scaleSaturdays .scale-day').forEach(b => b.classList.toggle('active', b.dataset.scaleDay === eventId));
   if (!container || !dept) return;
 
-  const funcs = functionsMap[dept] || [];
-  const eligibleServants = getUsers().filter(u => u.hasServo && u.servoType && u.servoType.includes(dept));
-  const alreadyScheduledIds = new Set();
-  
-  getAll("next_scales", []).filter(s => s.eventId === eventId).forEach(scale => scale.assignments.forEach(a => alreadyScheduledIds.add(a.userId)));
-
-  container.innerHTML = funcs.map(f => `
-    <label style="display: flex; flex-direction: column; gap: 4px;">
-      Função: <strong>${f}</strong>
-      <select class="scale-func-assign" data-func="${f}">
-        <option value="">-- Selecione --</option>
-        ${eligibleServants.map(s => `<option value="${s.id}" ${alreadyScheduledIds.has(s.id) ? "disabled" : ""}>${s.name}${alreadyScheduledIds.has(s.id) ? " (Já escalado)" : ""}</option>`).join("")}
-      </select>
-    </label>
-  `).join("");
-}
-
-function renderMyScales() {
-  const container = document.querySelector("#myActiveScales");
-  const geralContainer = document.querySelector("#escalaGeralContainer");
-  
-  if (!container) return;
-
-  const scales = getAll("next_scales", []);
-  const events = getEvents();
-  const isLeader = ["lider", "sublider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-  
-  let visibleScales = scales;
-  if (!isLeader) {
-    const myDepts = currentUser.servoType || ["Servo"];
-    visibleScales = scales.filter(scale => myDepts.includes(scale.dept));
-  }
-
-  let myCardsHtml = "";
-  let geralHtml = "";
-
-  const activeScales = visibleScales.filter(scale => {
-    const ev = events.find(e => e.id === scale.eventId);
-    if (!ev) return false;
-    const userAssignment = scale.assignments.find(a => a.userId === currentUser.id);
-    return isLeader || userAssignment;
-  });
-
-  if (activeScales.length === 0) {
-    container.innerHTML = `<p class="safety-note">Nenhuma designação oficial encontrada para o seu perfil neste mês.</p>`;
-    if (geralContainer) geralContainer.innerHTML = "";
+  const funcs = coordFunctions(dept);
+  if (!funcs.length) {
+    container.innerHTML = `<p class="safety-note">A coordenação ${escapeHtml(coordName(dept))} ainda não tem funções cadastradas. A liderança geral pode cadastrá-las na aba Coordenações.</p>`;
     return;
   }
 
-  activeScales.forEach(scale => {
-    const ev = events.find(e => e.id === scale.eventId);
-    const userAssignment = scale.assignments.find(a => a.userId === currentUser.id);
+  const existing = findScale(eventId, dept);
+  const iso = eventId?.startsWith(SERVICE_PREFIX) ? eventId.slice(SERVICE_PREFIX.length) : '';
+  const assignedTo = f => (existing?.assignments || []).filter(a => a.functionName === f).map(a => a.userId);
+  const mine = new Set((existing?.assignments || []).map(a => a.userId));
+  const eligible = getUsers().filter(u => u.hasServo && servantCoordIds(u).includes(dept) && isServoSchedulable(u.id, dept));
+  // Já escalados em OUTRA equipe no mesmo culto
+  const busy = new Set(getAll('next_scales', []).filter(s => s.eventId === eventId && s.id !== existing?.id)
+    .flatMap(s => s.assignments.map(a => a.userId)));
+  const note = u => busy.has(u.id) ? ' (já escalado)' : isUnavailable(u, iso) ? ' (indisponível)' : '';
+  const blocked = u => busy.has(u.id) || (isUnavailable(u, iso) && !mine.has(u.id));
 
-    myCardsHtml += `
-      <article class="feed-card" style="grid-template-columns: 1fr; gap: 10px; background: var(--surface);">
-        <span class="feed-tag" style="background: var(--blue); color: #fff; width: fit-content; padding: 2px 8px;">Equipe ${scale.dept}</span>
-        <h3 style="margin: 4px 0;">${ev.title} — Dia ${ev.date} às ${ev.time}</h3>
-        <p style="margin: 0; font-size: 0.95rem;">Sua Atribuição: <strong style="color: #10b981;">${userAssignment ? userAssignment.functionName : "Coordenador Geral"}</strong></p>
-      </article>
-    `;
+  const del = document.querySelector('#deleteScaleBtn');
+  if (del) del.hidden = !existing;
+  const save = document.querySelector('#saveScaleBtn');
+  if (save) save.textContent = existing ? 'Salvar alterações da escala' : 'Publicar escala da equipe';
 
-    if (scale.dept === "Servo") {
-      const grouped = {};
-      scale.assignments.forEach(a => {
-        if (!grouped[a.functionName]) grouped[a.functionName] = [];
-        grouped[a.functionName].push(a.userName);
-      });
-
-      const renderGroup = (roles) => {
-        return roles.map(r => {
-          if (!r) return `<div class="escala-col empty-col"></div>`; 
-          const names = grouped[r] || ["-"];
-          return `
-            <div class="escala-col">
-              <div class="escala-role">${r}</div>
-              <div class="escala-names">${names.map(n => `<span>${n}</span>`).join("")}</div>
-            </div>
-          `;
-        }).join("");
-      };
-
-      const block1 = ["Porta", "Recepção", "Integração"];
-      const block2 = ["Manutenção", "Suporte", "Ofertório"];
-      const block3 = ["Sub Coordenação", "Coordenação", ""];
-
-      geralHtml += `
-        <div class="escala-table-wrapper">
-          <div class="escala-header-main">NEXT - ${ev.date}/${ev.month.substring(0,3)}/2026</div>
-          
-          <div class="escala-grid-row">
-            ${renderGroup(block1)}
-          </div>
-          <div class="escala-grid-row">
-            ${renderGroup(block2)}
-          </div>
-          <div class="escala-grid-row">
-            ${renderGroup(block3)}
-          </div>
-
-          <div class="escala-footer-main">
-            EM CASO DE ATRASO E/OU DÚVIDA SOBRE O SETOR, AVISAR AO COORDENADOR DO DIA! CHEGAR 30 MIN ANTES PARA ORAÇÃO!
-          </div>
-        </div>
-      `;
-    }
-  });
-
-  container.innerHTML = myCardsHtml;
-  if (geralContainer) {
-    geralContainer.innerHTML = geralHtml ? `
-      <div class="section-head" style="margin-top: 24px;">
-        <div>
-          <p class="eyebrow">Visão Geral da Equipe</p>
-          <h2>Quadro de Escala</h2>
-        </div>
-      </div>
-      ${geralHtml}
-    ` : "";
+  if (dept === 'Integracao') {
+    container.innerHTML = `<div style="grid-column:1/-1;display:grid;gap:10px">
+      <strong>Integração</strong>
+      <p class="safety-note">Selecione quem vai recepcionar os visitantes e integrá-los ao culto e à juventude.</p>
+      ${eligible.map(u => `<label class="toggle-row"><input type="checkbox" class="scale-func-assign" data-func="Integração" value="${escapeHtml(u.id)}"
+        ${mine.has(u.id) ? 'checked' : ''} ${blocked(u) ? 'disabled' : ''}> ${escapeHtml(u.name)}${note(u)}</label>`).join('') || '<p>Nenhum integrante disponível.</p>'}
+    </div>`;
+    return;
   }
-
-    const exportBtn = document.getElementById('exportScalaBtn');
-    if (exportBtn) {
-      exportBtn.style.display = geralContainer?.innerHTML ? 'block' : 'none';
-    }
+  container.innerHTML = funcs.map(f => {
+    const chosen = assignedTo(f)[0] || '';
+    return `<label style="display:flex;flex-direction:column;gap:4px;">
+      Função: <strong>${escapeHtml(f)}</strong>
+      <select class="scale-func-assign" data-func="${escapeHtml(f)}">
+        <option value="">-- Selecione --</option>
+        ${eligible.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === chosen ? 'selected' : ''} ${blocked(u) && u.id !== chosen ? 'disabled' : ''}>${escapeHtml(u.name)}${note(u)}</option>`).join('')}
+      </select>
+    </label>`;
+  }).join('');
 }
+
+function saveScaleFromEditor() {
+  const eventId = document.querySelector('#scaleEventSelect').value;
+  const dept = document.querySelector('#scaleDeptSelect').value;
+  const message = document.querySelector('#scaleMessage');
+  if (!canEditCoordination(dept)) { message.textContent = 'Você não tem permissão para montar escalas desta coordenação.'; return; }
+  if (!eventId) { message.textContent = 'Selecione um sábado ou evento.'; return; }
+
+  const users = getUsers();
+  const assignments = [...document.querySelectorAll('.scale-func-assign')]
+    .filter(el => el.value && !el.disabled && (el.type !== 'checkbox' || el.checked))
+    .map(el => ({ functionName: el.dataset.func, userId: el.value, userName: users.find(u => u.id === el.value)?.name || 'Servo' }));
+  if (!assignments.length) { message.textContent = 'Selecione pelo menos uma pessoa.'; return; }
+
+  const existing = findScale(eventId, dept);
+  const busy = new Set(getAll('next_scales', []).filter(s => s.eventId === eventId && s.id !== existing?.id)
+    .flatMap(s => s.assignments.map(a => a.userId)));
+  if (new Set(assignments.map(a => a.userId)).size !== assignments.length || assignments.some(a => busy.has(a.userId))) {
+    message.textContent = 'Escolha cada pessoa uma única vez por culto.'; return;
+  }
+  const kept = new Set((existing?.assignments || []).map(a => a.userId));
+  if (assignments.some(a => !kept.has(a.userId) && !isServoSchedulable(a.userId, dept))) {
+    message.textContent = 'Escala não publicada. Confira os vínculos, afastamentos e bloqueios.'; return;
+  }
+  const iso = eventId.startsWith(SERVICE_PREFIX) ? eventId.slice(SERVICE_PREFIX.length) : '';
+  saveItem('next_scales', {
+    id: existing?.id || `scale_${dept}_${eventId}`, eventId, dept, date: iso, assignments,
+    updatedAt: Date.now(), updatedBy: currentUser.name, ...(existing ? {} : { createdAt: Date.now() }),
+  });
+  fillScaleDates();
+  renderDynamicScaleFields();
+  message.textContent = existing ? 'Escala atualizada.' : 'Escala publicada. Veja o quadro em Área dos Servos → Escalas.';
+  renderMyScales();
+}
+
+function deleteScaleFromEditor() {
+  const existing = findScale(document.querySelector('#scaleEventSelect').value, document.querySelector('#scaleDeptSelect').value);
+  if (!existing || !canEditCoordination(existing.dept)) return;
+  showConfirm('Excluir esta escala? As presenças já registradas para ela deixam de aparecer.', async () => {
+    await dbApi.remove('next_scales', existing.id);
+    fillScaleDates();
+    renderDynamicScaleFields();
+    document.querySelector('#scaleMessage').textContent = 'Escala excluída.';
+    renderMyScales();
+  });
+}
+
+// ── Disponibilidade: o servo marca os sábados em que NÃO pode servir ──
+function renderMyAvailability() {
+  const root = document.querySelector('#myAvailability');
+  if (!root) return;
+  if (!hasTeam()) { root.innerHTML = ''; return; }
+  const today = todayIso();
+  const me = getUsers().find(u => u.id === currentUser.id) || currentUser;
+  const now = new Date();
+  const next = [0, 1, 2].flatMap(n => {
+    const d = new Date(now.getFullYear(), now.getMonth() + n, 1);
+    return saturdaysOf(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }).filter(iso => iso >= today).slice(0, 8);
+  root.innerHTML = `<p class="eyebrow" style="margin-bottom:6px;">Disponibilidade</p>
+    <p class="safety-note" style="margin:0 0 10px;">Toque nos sábados em que você <strong>não</strong> poderá servir. A coordenação vê isso ao montar a escala.</p>
+    <div class="scale-saturdays">${next.map(iso => {
+      const off = isUnavailable(me, iso);
+      return `<button type="button" class="scale-day${off ? ' off' : ''}" data-avail="${iso}" aria-pressed="${off}">
+        <strong>${iso.slice(8)}/${iso.slice(5, 7)}</strong><span>${off ? 'Indisponível' : 'Disponível'}</span></button>`;
+    }).join('')}</div>`;
+  root.onclick = e => {
+    const b = e.target.closest('[data-avail]');
+    if (!b) return;
+    const iso = b.dataset.avail;
+    const current = (getUsers().find(u => u.id === currentUser.id)?.unavailable || []).filter(d => d >= todayIso());
+    const unavailable = current.includes(iso) ? current.filter(d => d !== iso) : [...current, iso].sort();
+    saveItem('next_users', { id: currentUser.id, unavailable });
+    currentUser.unavailable = unavailable;
+    renderMyAvailability();
+  };
+}
+
+// ── PNG mensal da equipe (modelo do documento NEXT 2027) ──
+async function exportMonthPng() {
+  const dept = document.querySelector('#scaleDeptSelect')?.value;
+  const month = document.querySelector('#scaleMonthSelect')?.value;
+  if (!dept || !month) return;
+  if (typeof html2canvas === 'undefined') { toast('Gerador de imagem ainda carregando. Tente de novo.', 'warn'); return; }
+  const rows = saturdaysOf(month).map(iso => ({ iso, scale: findScale(SERVICE_PREFIX + iso, dept) })).filter(r => r.scale);
+  if (!rows.length) { toast('Nenhuma escala publicada neste mês para esta equipe.', 'warn'); return; }
+
+  const used = coordFunctions(dept).filter(f => rows.some(r => r.scale.assignments.some(a => a.functionName === f)));
+  const coord = getCoordinations().find(c => c.id === dept);
+  const leaders = (coord?.coordinatorIds || []).map(id => personNext(id)?.name).filter(Boolean).join(' e ');
+  const [y, m] = month.split('-').map(Number);
+  const title = `${MONTHS_PT[m - 1].charAt(0).toUpperCase()}${MONTHS_PT[m - 1].slice(1)} ${y}`;
+  const cell = 'padding:12px 10px;border-top:1px solid rgba(255,255,255,0.12);';
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + Math.max(640, 160 + used.length * 150) + 'px;padding:32px;background:#13233a;color:#fff;font-family:"DM Sans",system-ui,sans-serif;border-radius:16px;';
+  box.innerHTML = `
+    <div style="font-family:Syne,sans-serif;font-weight:900;font-size:34px;letter-spacing:-0.02em;">NEXT.</div>
+    <div style="font-weight:800;font-size:22px;margin-top:14px;">ESCALA | ${escapeHtml(coordName(dept).toUpperCase())}</div>
+    <div style="opacity:0.75;margin:4px 0 18px;">${escapeHtml(title)}${leaders ? ' · ' + escapeHtml(leaders) : ''}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:15px;">
+      <thead><tr><th style="text-align:left;padding:8px 10px;opacity:0.7;font-size:13px;">Data</th>${used.map(f => `<th style="text-align:left;padding:8px 10px;opacity:0.7;font-size:13px;">${escapeHtml(f)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td style="${cell}white-space:nowrap;">${r.iso.slice(8)} ${MONTHS_PT[m - 1].slice(0, 3)}</td>${used.map(f =>
+        `<td style="${cell}">${escapeHtml(r.scale.assignments.filter(a => a.functionName === f).map(a => a.userName).join(' / ') || '—')}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>
+    <div style="margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);font-size:12px;letter-spacing:0.06em;opacity:0.7;">COORDENAÇÃO · ${escapeHtml(coordName(dept).toUpperCase())}</div>`;
+  document.body.appendChild(box);
+  try {
+    const canvas = await html2canvas(box, { scale: 2, backgroundColor: null });
+    const link = document.createElement('a');
+    link.download = `escala-${slug(coordName(dept))}-${month}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    toast('PNG da escala gerado.', 'success');
+  } catch {
+    toast('Erro ao gerar a imagem. Tente novamente.', 'error');
+  } finally {
+    box.remove();
+  }
+}
+
+(function injectScaleStyles() {
+  if (document.getElementById('scale-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'scale-styles';
+  style.textContent = `
+    .scale-saturdays { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+    .scale-day { display:grid; gap:2px; min-width:86px; padding:8px 10px; border:1.5px solid var(--line); border-radius:10px;
+      background:var(--surface); color:var(--ink); font-family:inherit; cursor:pointer; text-align:left; }
+    .scale-day strong { font-size:1rem; }
+    .scale-day span { font-size:0.72rem; color:var(--muted); font-weight:700; }
+    .scale-day.done { border-color:#10b981; }
+    .scale-day.done span { color:#059669; }
+    .scale-day.off { border-color:#dc2626; background:rgba(220,38,38,0.06); }
+    .scale-day.off span { color:#dc2626; }
+    .scale-day.active { outline:2px solid var(--blue); outline-offset:1px; }
+    .presenca-btns { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+    .presenca-btn.justificada { background:#f59e0b; color:#fff; border-color:#f59e0b; }
+    .presenca-btn.cancelado { background:#6b7280; color:#fff; border-color:#6b7280; }
+    @media (max-width:560px) { .presenca-row { flex-direction:column; align-items:stretch; } .presenca-btns { justify-content:flex-start; } }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ── Registro após o culto: 4 situações ──
+// "present" continua gravado (true só para "serviu") para manter os dados antigos compatíveis.
+const ATT_STATUS = {
+  serviu:          { label: 'Serviu',               short: '✓ Serviu',        cls: 'presente',    color: '#059669' },
+  justificada:     { label: 'Ausência justificada', short: 'Justificada',     cls: 'justificada', color: '#b45309' },
+  nao_justificada: { label: 'Ausência não justificada', short: 'Não justificada', cls: 'faltou', color: '#dc2626' },
+  cancelado:       { label: 'Cancelado',            short: 'Cancelado',       cls: 'cancelado',   color: '#6b7280' },
+};
+
+function attStatus(a) {
+  if (!a) return '';
+  return a.status || (a.present ? 'serviu' : 'nao_justificada');
+}
+
+function attBadge(a) {
+  const s = ATT_STATUS[attStatus(a)];
+  return s
+    ? `<span class="occurrence-badge" style="background:${s.color}1a;color:${s.color};border:1px solid ${s.color}4d;">${s.label}</span>`
+    : `<span class="occurrence-badge" style="background:rgba(107,114,128,0.1);color:var(--muted);border:1px solid var(--line);">Sem registro</span>`;
+}
+
+// Servos Geral é uma projeção por culto. Nunca cria vínculo, escala extra ou relatório.
+function generalRole(dept, role) {
+  if (dept === 'Integracao') return 'Integração';
+  if (dept === 'Intercessao') return 'Intercessão';
+  if (dept !== 'Servo') return null;
+  const key = slug(role);
+  if (key === 'manutencao') return null;
+  if (key === 'integracao') return 'Integração';
+  if (key === 'intercessao') return 'Intercessão';
+  return role;
+}
+
+function generalBoard(ev, scales) {
+  const roles = new Map([...coordFunctions('Servo'), 'Integração', 'Intercessão'].map(role => [role, new Map()]));
+  for (const scale of scales) {
+    for (const item of scale.assignments || []) {
+      const role = generalRole(scale.dept, item.functionName);
+      if (!role) continue;
+      if (!roles.has(role)) roles.set(role, new Map());
+      roles.get(role).set(item.userId || item.userName, item.userName);
+    }
+  }
+  const cells = [...roles].map(([role, names]) => `
+    <div class="escala-col" style="min-width:0;overflow-wrap:anywhere">
+      <div class="escala-role">${escapeHtml(role)}</div>
+      <div class="escala-names">${[...names.values()].map(n => `<span>${escapeHtml(n)}</span>`).join('') || '—'}</div>
+    </div>`);
+  const rows = [];
+  for (let i = 0; i < cells.length; i += 2) {
+    rows.push(`<div class="escala-grid-row" style="grid-template-columns:repeat(${Math.min(2,cells.length-i)},minmax(0,1fr))">${cells.slice(i,i+2).join('')}</div>`);
+  }
+  const date = [ev.date, ev.month, ev.year].filter(Boolean).join(' de ');
+  return `<article style="margin-bottom:24px">
+    <div class="escala-table-wrapper">
+      <div class="escala-header-main">NEXT · Servos Geral<br>${escapeHtml(ev.title)} · ${escapeHtml(date)} · ${escapeHtml(ev.time)}</div>
+      ${rows.join('')}
+      <div class="escala-footer-main">Chegue 30 minutos antes para a oração. Em caso de atraso, avise a coordenação do dia.</div>
+    </div>
+    <button class="ghost-button" type="button" data-export-culto="${escapeHtml(ev.id)}" style="margin-top:10px">Salvar escala deste culto em PNG</button>
+  </article>`;
+}
+
+function renderMyScales() {
+  const container = document.querySelector('#myActiveScales');
+  const geral = document.querySelector('#escalaGeralContainer');
+  if (!container || !geral) return;
+  const access = getMinistryAccess();
+  const allowed = visibleCoordIds(access);
+  const scales = getAll('next_scales', []);
+  renderMyAvailability();
+  const cards = [], boards = [];
+  const from = Date.now() - 12 * 3600000;
+  const upcoming = scaleEvents().filter(ev => audienceAllowed(ev.audience) && parseEventDate(ev) >= from)
+    .sort((a, b) => parseEventDate(a) - parseEventDate(b));
+  for (const ev of upcoming) {
+    const eventScales = scales.filter(s => s.eventId === ev.id && s.assignments?.length);
+    const teams = eventScales.filter(s => ['Servo','Intercessao','Integracao'].includes(s.dept));
+    const mine = s => s.assignments.find(a => a.userId === currentUser.id);
+    for (const s of eventScales) {
+      const assignment = mine(s);
+      if (!assignment) continue;
+      const name = s.dept === 'Integracao' ? 'Integração' : assignment.functionName;
+      cards.push(`<article class="feed-card" style="grid-template-columns:1fr;gap:8px;background:var(--surface)">
+        <h3>${escapeHtml(ev.title)} · ${escapeHtml(ev.date)} ${escapeHtml(ev.month)} · ${escapeHtml(ev.time)}</h3>
+        <strong>${escapeHtml(coordName(s.dept))}${coordName(s.dept) === name ? '' : ' · ' + escapeHtml(name)}</strong>
+      </article>`);
+    }
+    // O quadro compartilhado contém só a escala publicada, sem dados das fichas.
+    if (teams.length && (allowed.some(id => ['Servo','Intercessao','Integracao'].includes(id)) || teams.some(mine))) {
+      boards.push(generalBoard(ev, teams));
+    }
+  }
+  container.innerHTML = cards.join('') || '<p class="safety-note">Você não tem uma designação pessoal nesta agenda.</p>';
+  geral.innerHTML = boards.length ? '<h2>Servos Geral</h2><p class="safety-note">Servos, Integração e Intercessão por culto. Um traço indica que ainda não há nomes publicados.</p>' + boards.join('') : '';
+}
+
 
 // ══════════════════════════════════════════════════
 //  BIBLERATS — feed de fotos diárias
@@ -3251,6 +3603,7 @@ const BR_COLLECTION = 'next_biblerats_posts';
 let brPhotoBase64 = '';
 
 function cleanOldBRPosts() {
+  if (currentUser.role === 'responsavel') return;
   const DAYS = 30;
   const cutoff = Date.now() - DAYS * 86400000;
   const posts = getBRPosts();
@@ -3264,6 +3617,7 @@ function cleanOldBRPosts() {
 }
 
 function getBRPosts() {
+  if (currentUser.role === 'responsavel') return [];
   return getAll(BR_COLLECTION, []).sort((a, b) => b.createdAt - a.createdAt);
 }
 
@@ -3307,6 +3661,7 @@ function getBRStreak(userId) {
 }
 
 function renderBRStories() {
+  if (currentUser.role === 'responsavel') return;
   const el = document.getElementById('brStoriesRow');
   if (!el) return;
 
@@ -3405,6 +3760,7 @@ function renderBRStories() {
 }
 
 function renderBRFeed() {
+  if (currentUser.role === 'responsavel') return;
   const el = document.getElementById('brFeed');
   if (!el) return;
 
@@ -3511,6 +3867,7 @@ function renderBRFeed() {
 }
 
 function brToggleLike(postId) {
+  if (currentUser.role === 'responsavel') return;
   const posts = getBRPosts();
   const post  = posts.find(p => p.id === postId);
   if (!post) return;
@@ -3526,12 +3883,14 @@ function brToggleLike(postId) {
 }
 
 function openBRLightbox(src) {
+  if (currentUser.role === 'responsavel') return;
   const lb = document.getElementById('brLightbox');
   document.getElementById('brLightboxImg').src = src;
   lb.style.display = 'grid';
 }
 
 function bindBREvents() {
+  if (currentUser.role === 'responsavel') return;
   // Abrir modal
   document.getElementById('brOpenPostBtn')?.addEventListener('click', () => {
     if (brCurrentUserPostedToday()) {
@@ -3622,6 +3981,7 @@ function bindBREvents() {
 }
 
 function renderBRStreakBoard() {
+  if (currentUser.role === 'responsavel') return;
   const el = document.getElementById('brStreakBoard');
   if (!el) return;
 
@@ -3708,6 +4068,7 @@ function renderBRStreakBoard() {
 }
 
 function renderBibleRats() {
+  if (currentUser.role === 'responsavel') return;
   renderBRStreakBoard();
   renderBRStories();
   renderBRFeed();
@@ -3874,8 +4235,10 @@ function bindChecklistEvents() {
 }
 
 function bindExportScala() {
-  document.getElementById('downloadScalaBtn')?.addEventListener('click', async () => {
-    const target = document.querySelector('.escala-table-wrapper');
+  document.getElementById('escalaGeralContainer')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-export-culto]');
+    if (!button) return;
+    const target = button.closest('article').querySelector('.escala-table-wrapper');
     if (!target || typeof html2canvas === 'undefined') {
       toast('html2canvas não carregado ainda. Tente novamente.', 'warn');
       return;
@@ -3884,7 +4247,7 @@ function bindExportScala() {
     try {
       const canvas = await html2canvas(target, { scale: 2, backgroundColor: '#fff' });
       const link = document.createElement('a');
-      link.download = `escala-next-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.png`;
+      link.download = `servos-geral-${slug(button.dataset.exportCulto)}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
       toast('Escala salva com sucesso! ✓', 'success');
@@ -4006,6 +4369,7 @@ function submitJourneyRequest(stepId, photoDataUrl) {
 
 /** Líder aprova um pedido */
 function approveJourneyRequest(requestId) {
+  if (!canManage()) return;
   const all = dbApi?.getAll(JOURNEY_REQUESTS_KEY) || [];
   const req = all.find(r => r.id === requestId);
   if (!req) return;
@@ -4025,20 +4389,12 @@ function approveJourneyRequest(requestId) {
     saveItem('next_users', {
       ...youngling,
       journey: data,
-      hasServo: youngling.hasServo || hasCompletedRequiredJourney(req.userId),
+      hasServo: hasTeam(youngling),
       servoType: youngling.servoType || [],
     });
   }
 
-  // Se os 3 primeiros passos estão completos → libera aba Servir
-  const requiredForServo = ['descubra', 'avance', 'fundamentos'];
-  const allApproved = requiredForServo.every(id => Boolean(data[id]));
-  if (allApproved) {
-    if (youngling && !youngling.hasServo) {
-      saveItem('next_users', { ...youngling, journey: data, hasServo: true, servoType: youngling.servoType || [] });
-    }
-  }
-
+  // A jornada libera a inscrição. O vínculo depende da aprovação pela equipe.
   setupPermissions();
   renderJourneyApprovalList();
   toast(`✅ ${req.userName} — "${req.stepName}" aprovado!`, 'success', 4000);
@@ -4046,6 +4402,7 @@ function approveJourneyRequest(requestId) {
 
 /** Líder rejeita um pedido */
 function rejectJourneyRequest(requestId) {
+  if (!canManage()) return;
   const all = dbApi?.getAll(JOURNEY_REQUESTS_KEY) || [];
   const req = all.find(r => r.id === requestId);
   if (!req) return;
@@ -4362,6 +4719,7 @@ function openJourneyPhotoModal(req) {
 
 /** Renderiza a fila de aprovações de jornada na Gestão */
 function renderJourneyApprovalList() {
+  if (!canManage()) return;
   const container = document.getElementById('journeyApprovalAdminList');
   if (!container) return;
   const sec = typeof NextSecurity !== 'undefined' ? NextSecurity : { sanitize: s => s };
@@ -4411,6 +4769,7 @@ function renderJourneyApprovalList() {
 }
 
 function saveJourneyStep(stepId) {
+  if (!canManage()) return;
   // Líderes podem aprovar diretamente do perfil do jovem
   const data = getJourneyData();
   data[stepId] = { unlockedAt: Date.now(), approvedBy: currentUser.name };
@@ -4579,8 +4938,14 @@ function renderPerfil() {
 function bindEvents() {
   navButtons.forEach((button) => button.addEventListener("click", () => setView(button.dataset.target)));
 
-  document.querySelector("#menuToggle")?.addEventListener("click", () => document.body.classList.add("menu-open"));
-  document.querySelector("#backdrop")?.addEventListener("click", () => document.body.classList.remove("menu-open"));
+  const closeMenu = () => { toggleMenu(false); document.getElementById('menuToggle').focus(); };
+  document.getElementById('menuToggle').addEventListener('click', () => toggleMenu(!document.body.classList.contains('menu-open')));
+  document.getElementById('backdrop').addEventListener('click', closeMenu);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('menu-open')) closeMenu();
+  });
+  window.matchMedia('(max-width:980px)').addListener(() => toggleMenu(false));
+  toggleMenu(false);
 
   document.querySelectorAll("[data-content-tab]").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -4616,42 +4981,12 @@ function bindEvents() {
     togglePinMessage(pinBtn.dataset.pinMsg);
   });
 
-  document.querySelector("#scaleDeptSelect")?.addEventListener("change", renderDynamicScaleFields);
+  document.querySelector("#scaleDeptSelect")?.addEventListener("change", () => { fillScaleDates(); renderDynamicScaleFields(); });
+  document.querySelector("#scaleMonthSelect")?.addEventListener("change", () => { fillScaleDates(); renderDynamicScaleFields(); });
   document.querySelector("#scaleEventSelect")?.addEventListener("change", renderDynamicScaleFields);
-  
-  document.querySelector("#saveScaleBtn")?.addEventListener("click", () => {
-    const eventId = document.querySelector("#scaleEventSelect").value;
-    const dept = document.querySelector("#scaleDeptSelect").value;
-    const selects = document.querySelectorAll(".scale-func-assign");
-    
-    const assignments = [];
-    selects.forEach(sel => {
-      if (sel.value) {
-        const servantUser = getUsers().find(u => u.id === sel.value);
-        assignments.push({
-          functionName: sel.dataset.func,
-          userId: sel.value,
-          userName: servantUser ? servantUser.name : "Servo"
-        });
-      }
-    });
-
-    if (!eventId) {
-      document.querySelector("#scaleMessage").textContent = "Erro: Selecione um evento ativo.";
-      return;
-    }
-
-    saveItem("next_scales", {
-      id: `scale_${Date.now()}`,
-      eventId,
-      dept,
-      assignments,
-      createdAt: Date.now()
-    });
-
-    document.querySelector("#scaleMessage").textContent = "A escala oficial foi publicada com sucesso!";
-    renderMyScales();
-  });
+  document.querySelector("#saveScaleBtn")?.addEventListener("click", saveScaleFromEditor);
+  document.querySelector("#deleteScaleBtn")?.addEventListener("click", deleteScaleFromEditor);
+  document.querySelector("#exportMonthPngBtn")?.addEventListener("click", exportMonthPng);
 
   const appReason = document.querySelector("#appReason");
   const qGroup2 = document.querySelector("#qGroup2");
@@ -4697,6 +5032,11 @@ function bindEvents() {
   document.querySelector("#applicationForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     
+    const targetTeam=elNext('appDept').value;
+    if(!hasServingAccess()||servantCoordIds(personNext(currentUser.id)).includes(targetTeam)||
+      getAll('next_applications',[]).some(a=>a.userId===currentUser.id&&a.dept===targetTeam&&a.status==='pending')){
+       elNext('appMessage').textContent='Confira se você já tem vínculo ou inscrição pendente nessa equipe.';return;
+    }
     saveItem("next_applications", {
       id: `app_${Date.now()}`,
       userId: currentUser.id,
@@ -4728,14 +5068,14 @@ function bindEvents() {
       const appId = approveBtn.dataset.appId;
       const apps = getAll("next_applications", []);
       const appObj = apps.find(a => a.id === appId);
-      if (!appObj) return;
+      if (!appObj || appObj.status!=='pending' || !canEditCoordination(appObj.dept)) return;
 
       const user = getUsers().find(u => u.id === appObj.userId);
       if (user) {
         // Atualiza o jovem adicionando o novo setor e a permissão de servo
         const types = user.servoType || [];
         if (!types.includes(appObj.dept)) types.push(appObj.dept);
-        saveItem("next_users", { ...user, hasServo: true, servoType: types });
+        if(appObj.status!=='pending'||!changeTeams(user.id,types,true))return;
       }
       
       // Marca a inscrição como resolvida para sumir da tela
@@ -4743,14 +5083,14 @@ function bindEvents() {
       saveItem("next_applications", appObj);
       renderApplicationsList();
       renderServoOptions(); // Atualiza as outras caixinhas de gestão
-      toast(`${appObj.userName} adicionado à equipe de ${appObj.dept}! ✓`, 'success');
+      toast(`${appObj.userName} adicionado à equipe de ${escapeHtml(coordName(appObj.dept))}! ✓`, 'success');
     }
 
     if (discussBtn) {
       const appId = discussBtn.dataset.appId;
       const apps = getAll("next_applications", []);
       const appObj = apps.find(a => a.id === appId);
-      if (!appObj) return;
+      if (!appObj || appObj.status!=='pending' || !canEditCoordination(appObj.dept)) return;
 
       // Cria a mensagem automática em nome do líder logado para o jovem
       const targetLeaderName = currentUser.name;
@@ -4764,7 +5104,7 @@ function bindEvents() {
         senderName: currentUser.name,
         senderRole: currentUser.role,
         anonymous: false,
-        text: `Olá, ${appObj.userName}! Vi a sua inscrição para servir na equipe de ${appObj.dept}. Gostaria de marcar uma conversa rápida com você para alinharmos os próximos passos. Quando você tem disponibilidade?`,
+        text: `Olá, ${appObj.userName}! Vi a sua inscrição para servir na equipe de ${escapeHtml(coordName(appObj.dept))}. Gostaria de marcar uma conversa rápida com você para alinharmos os próximos passos. Quando você tem disponibilidade?`,
         createdAt: Date.now(),
       });
 
@@ -4838,7 +5178,7 @@ function bindEvents() {
 
   document.querySelector("#agendaDetail")?.addEventListener("click", (event) => {
     const deleteBtn = event.target.closest("#deleteEventBtn");
-    if (!deleteBtn) return;
+    if (!deleteBtn || !canManage()) return;
 
     const eventId = deleteBtn.dataset.eventId;
     showConfirm(
@@ -4940,7 +5280,7 @@ function bindEvents() {
         photo: profilePhotoData,
         name: document.querySelector("#profileName").value.trim() || currentUser.name,
         age: document.querySelector("#profileAge").value,
-        role: document.querySelector("#profileRole").value.trim() || roleLabels[currentUser.role],
+    
       });
     });
     reader.readAsDataURL(file);
@@ -4952,6 +5292,7 @@ function bindEvents() {
   if (shopForm) {
     shopForm.addEventListener("submit", (event) => {
       event.preventDefault();
+      if (!canManageShop()) return;
       const id = document.querySelector("#shopProductId").value;
       const title = document.querySelector("#shopProductTitle").value.trim();
       const price = document.querySelector("#shopProductPrice").value.trim();
@@ -5001,6 +5342,7 @@ function bindEvents() {
   const shopGridEl = document.querySelector("#shopGrid");
   if (shopGridEl) {
     shopGridEl.addEventListener("click", (event) => {
+      if (!canManageShop()) return;
       const editBtn = event.target.closest("[data-edit-product]");
       const deleteBtn = event.target.closest("[data-delete-product]");
 
@@ -5063,7 +5405,8 @@ function bindEvents() {
   const prayerAdminList = document.querySelector("#prayerAdminList");
   if (prayerAdminList) {
     prayerAdminList.addEventListener("click", (event) => {
-      const btn = event.target.closest("[data-reply-prayer]");
+      if (!canManage()) return;
+    const btn = event.target.closest("[data-reply-prayer]");
       if (!btn) return;
       const prayerId = btn.dataset.replyPrayer;
       const input = document.querySelector(`#reply-${prayerId}`);
@@ -5083,6 +5426,7 @@ function bindEvents() {
 
   // Confirmação semanal de célula pelo líder
   document.querySelector("#cellWeekPanel")?.addEventListener("click", (e) => {
+    if (!canManage()) return;
     const btn = e.target.closest(".btn-confirm-cell-week");
     if (!btn) return;
     const cellId = btn.dataset.cellId;
@@ -5096,6 +5440,7 @@ function bindEvents() {
 
   // Célula: confirmar presença / entrar em contato
   document.querySelector("#cellPendingAdminList")?.addEventListener("click", (e) => {
+    if (!canManage()) return;
     const confirmBtn = e.target.closest(".btn-confirm-cell");
     const contactBtn = e.target.closest(".btn-contact-cell");
 
@@ -5104,14 +5449,14 @@ function bindEvents() {
       const userName   = confirmBtn.dataset.userName;
       const interests  = dbApi?.getAll("next_cell_interests") || [];
       const item       = interests.find(i => i.id === interestId);
-      if (!item) return;
+      if (!item||item.status!=="pending") return;
       item.status = "confirmed";
       dbApi?.save("next_cell_interests", item);
 
       // Marca o jovem como membro de célula
       const user = getUsers().find(u => u.id === item.userId);
       if (user) {
-        saveItem("next_users", { ...user, hasCell: true, cellId: item.cellId, cellName: item.cellName });
+        savePersonal(user.id,{hasCell:true,cellId:item.cellId,cellName:item.cellName});
       }
 
       renderCellPendingList();
@@ -5153,10 +5498,2058 @@ function bindEvents() {
   bindExportScala();
 }
 
+// ══════════════════════════════════════════════════
+//  SERVOS — Sistema de tabs, presença, ocorrências e dashboard
+// ══════════════════════════════════════════════════
+
+function isLeaderRole(user = currentUser) {
+  return ["lider", "sublider", "pastor", "missionaria", "admin"].includes(user.role);
+}
+
+// Injeta CSS das tabs de servos uma única vez
+(function injectServoStyles() {
+  if (document.getElementById('servo-tab-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'servo-tab-styles';
+  style.textContent = `
+    .servos-tab {
+      white-space:nowrap; padding:8px 16px; border-radius:99px;
+      border:1.5px solid var(--line); background:var(--surface);
+      color:var(--muted); font-family:inherit; font-weight:700;
+      font-size:0.82rem; cursor:pointer; transition:all 180ms;
+      flex-shrink:0;
+    }
+    .servos-tab.active {
+      background:var(--blue); color:#fff; border-color:var(--blue);
+    }
+    #servosTabBar::-webkit-scrollbar { display:none; }
+    .servo-stat-card {
+      background:var(--surface); border:1px solid var(--line);
+      border-radius:12px; padding:14px 12px; text-align:center;
+    }
+    .servo-stat-card .stat-num {
+      font-family:'Syne',sans-serif; font-weight:900;
+      font-size:1.8rem; line-height:1; margin-bottom:4px;
+    }
+    .servo-stat-card .stat-label {
+      font-size:0.72rem; font-weight:700; color:var(--muted);
+      text-transform:uppercase; letter-spacing:0.04em;
+    }
+    .presenca-row {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 14px; border:1px solid var(--line); border-radius:8px;
+      background:var(--surface); gap:10px;
+    }
+    .presenca-btn {
+      min-height:34px; padding:0 12px; border-radius:8px;
+      border:1.5px solid var(--line); background:transparent;
+      font-family:inherit; font-weight:700; font-size:0.8rem; cursor:pointer;
+      transition:all 150ms;
+    }
+    .presenca-btn.presente { background:#10b981; color:#fff; border-color:#10b981; }
+    .presenca-btn.faltou   { background:#dc2626; color:#fff; border-color:#dc2626; }
+    .occurrence-badge {
+      display:inline-flex; align-items:center; gap:4px;
+      padding:3px 8px; border-radius:99px; font-size:0.72rem; font-weight:800;
+    }
+    .blocked-servo-warning {
+      background:rgba(220,38,38,0.1); border:1px solid rgba(220,38,38,0.3);
+      border-radius:10px; padding:12px 14px; font-size:0.86rem; color:#991b1b;
+      font-weight:700; display:flex; align-items:center; gap:8px;
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ── Tabs internas da aba Servos ──
+function initServoTabs() {
+  const tabBar = document.getElementById('servosTabBar');
+  if (!tabBar) return;
+
+  // Mostra/esconde abas conforme o acesso ministerial (a cada abertura da área)
+  applyMinistryTabs();
+  if (tabBar._bound) return;
+  tabBar._bound = true;
+
+  tabBar.addEventListener('click', (e) => {
+    const tab = e.target.closest('.servos-tab');
+    if (!tab) return;
+    const target = tab.dataset.stab;
+    if (!canView('servos') || !canOpenServoTab(target)) return;
+    tabBar.querySelectorAll('.servos-tab').forEach(b => b.setAttribute('aria-pressed', String(b === tab)));
+
+    document.querySelectorAll('.servos-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.servos-panel').forEach(p => p.style.display = 'none');
+
+    tab.classList.add('active');
+    const panel = document.getElementById(`stab-${target}`);
+    if (panel) panel.style.display = '';
+
+    // Renderiza conforme tab ativa
+    if(target==='meu-ministerio')myMinistry();
+    if (target === 'minhas-escalas') renderMyScales();
+    if (target === 'historico') renderPastScales();
+    if (target === 'ocorrencias-jovem') renderMyAttendance();
+    if (target === 'presenca') renderPresencaPanel();
+    if (target === 'ocorrencias-admin') renderOccurrencesAdmin();
+    if (target === 'dashboard') renderServoDashboard();
+    if (target === 'fichas') renderServoFichas();
+    if (target === 'relatorios') renderServoReports();
+    if (target === 'coordenacoes') renderCoordinationsAdmin();
+    if (target === 'grupo-semana') renderWeekGroupChat();
+  });
+}
+
+// ── Escalas passadas ──
+function renderPastScales() {
+  const container = document.getElementById('myPastScales');
+  if (!container) return;
+  const periodSel = document.getElementById('histPeriod');
+  if (periodSel && !periodSel._bound) { periodSel._bound = true; periodSel.addEventListener('change', renderPastScales); }
+
+  const months = Number(periodSel?.value || 12);
+  const now = new Date();
+  const from = isoLocal(new Date(now.getFullYear(), now.getMonth() - months, now.getDate()));
+  const today = todayIso();
+  const events = scaleEvents();
+  const acc = getMinistryAccess();
+  const attendance = getAll('next_attendance', []);
+
+  const past = getAll('next_scales', [])
+    .map(scale => ({ scale, iso: scaleIso(scale), ev: events.find(e => e.id === scale.eventId) }))
+    .filter(({ scale, iso }) => iso && iso < today && iso >= from && (
+      acc.level ? visibleCoordIds(acc).includes(scale.dept) : scale.assignments?.some(a => a.userId === currentUser.id)))
+    .sort((a, b) => b.iso.localeCompare(a.iso));
+
+  if (!past.length) {
+    container.innerHTML = `<p class="safety-note">Nenhuma escala neste período.</p>`;
+    return;
+  }
+
+  container.innerHTML = past.map(({ scale, iso, ev }) => {
+    const mine = scale.assignments?.find(a => a.userId === currentUser.id);
+    const att = attendance.find(a => a.scaleId === scale.id && a.userId === currentUser.id);
+    return `
+      <article class="feed-card" style="grid-template-columns:1fr;gap:8px;background:var(--surface);opacity:0.9;">
+        <span class="feed-tag" style="background:var(--line);color:var(--muted);width:fit-content;padding:2px 8px;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
+        <h3 style="margin:4px 0;">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(iso)}</h3>
+        ${mine ? `<p style="margin:0;font-size:0.88rem;">Função: <strong>${escapeHtml(mine.functionName)}</strong></p><div>${attBadge(att)}</div>`
+               : `<p style="margin:0;font-size:0.84rem;color:var(--muted);">${scale.assignments?.length || 0} servo(s) escalado(s)</p>`}
+      </article>`;
+  }).join('');
+}
+
+function parseEventDate(ev) {
+  if (!ev) return null;
+  try {
+    const now = new Date();
+    const day = parseInt(ev.date);
+    const names='janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+    const ix=names.indexOf(String(ev.month||'').trim().toLowerCase());
+    const mo=ix<0?now.getMonth():ix;
+    const yr=Number(ev.year)||(now.getFullYear()+(now.getMonth()===11&&mo===0?1:0));
+    return new Date(yr, mo, day).getTime();
+  } catch { return null; }
+}
+
+// ── Minhas presenças e ocorrências (visão do jovem) ──
+function renderMyAttendance() {
+  const container = document.getElementById('myAttendanceList');
+  const badgeEl = document.getElementById('myServoStatusBadge');
+  if (!container) return;
+
+  const occurrences=getOccurrences(currentUser.id);
+  const attendance = getAll('next_attendance', []).filter(a => a.userId === currentUser.id);
+  const scales = getAll('next_scales', []);
+  const events = scaleEvents();
+  const blocked = isServoBlocked(currentUser.id);
+  const occCount = occurrences.length;
+
+  // Badge de status
+  if (badgeEl) {
+    if (blocked) {
+      const unlockDate = new Date(blocked.until).toLocaleDateString('pt-BR');
+      badgeEl.innerHTML = `<div class="blocked-servo-warning">🔒 Você está bloqueado da escala até ${unlockDate}. Fale com a liderança.</div>`;
+    } else if (occurrences.some(o=>o.coordinationId&&occurrences.filter(x=>x.coordinationId===o.coordinationId).length%3===2)) {
+      badgeEl.innerHTML='<p>Há uma equipe com duas ocorrências no ciclo. A terceira na mesma equipe bloqueia todas as escalas por 30 dias.</p>';
+    } else if (occCount > 0) {
+      badgeEl.innerHTML = `<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:0.86rem;color:var(--muted);font-weight:700;">ℹ️ Você tem ${occCount} ocorrência(s) registrada(s).</div>`;
+    } else {
+      badgeEl.innerHTML = `<div style="background:rgba(16,185,129,0.07);border:1px solid rgba(16,185,129,0.25);border-radius:10px;padding:12px 14px;font-size:0.86rem;color:#059669;font-weight:700;">✅ Nenhuma ocorrência — continue assim!</div>`;
+    }
+  }
+
+  const myScaleIds = scales.filter(s => s.assignments?.some(a => a.userId === currentUser.id));
+  if (!myScaleIds.length && !occurrences.length) {
+    container.innerHTML = `<p class="safety-note">Nenhuma escala registrada ainda.</p>`;
+    return;
+  }
+
+  const rows = myScaleIds.map(scale => {
+    const ev = events.find(e => e.id === scale.eventId);
+    const att = attendance.find(a => a.scaleId === scale.id);
+    const st = ATT_STATUS[attStatus(att)];
+    const statusIcon = st ? '' : '⏳';
+    const statusLabel = st ? st.label : 'Aguardando';
+    const statusColor = st ? st.color : 'var(--muted)';
+
+    return `
+      <article class="feed-card" style="grid-template-columns:1fr;gap:6px;background:var(--surface);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <strong style="font-size:0.95rem;">${ev ? `${ev.title} — Dia ${ev.date}` : 'Evento'}</strong>
+            <span style="display:block;font-size:0.78rem;color:var(--blue);font-weight:800;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
+          </div>
+          <span style="font-size:0.8rem;font-weight:800;color:${statusColor};">${statusIcon} ${statusLabel}</span>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  const occRows = occurrences.length ? `
+    <div style="margin-top:16px;">
+      <p class="eyebrow" style="margin-bottom:8px;">Ocorrências Registradas</p>
+      ${occurrences.map(o => `
+        <article style="border:1px solid rgba(220,38,38,0.25);border-radius:8px;padding:10px 14px;background:rgba(220,38,38,0.04);margin-bottom:8px;">
+          <strong style="font-size:0.88rem;color:#dc2626;">⚠️ ${o.coordinationId?teamLabel(o.coordinationId)+" · ":""}${escapeHtml(o.reason)}</strong>
+          ${o.note ? `<p style="margin:4px 0 0;font-size:0.82rem;color:var(--muted);">${escapeHtml(o.note)}</p>` : ''}
+          <span style="font-size:0.74rem;color:var(--muted);">${new Date(o.createdAt).toLocaleDateString('pt-BR')} — registrada por ${escapeHtml(o.addedBy || 'Liderança')}</span>
+        </article>
+      `).join('')}
+    </div>
+  ` : '';
+
+  container.innerHTML = rows + occRows || `<p class="safety-note">Nenhum registro encontrado.</p>`;
+}
+
+// ── Controle de Presença (liderança) ──
+function renderPresencaPanel() {
+  const sel = document.getElementById('presencaScaleSelect');
+  const listEl = document.getElementById('presencaList');
+  const saveBtn = document.getElementById('savePresencaBtn');
+  if (!sel || !listEl) return;
+
+  const editableCoords = manageableCoordIds();
+  const events = scaleEvents();
+  const scales = getAll('next_scales', []).filter(s => editableCoords.includes(s.dept))
+    .map(s => ({ s, iso: scaleIso(s) })).sort((a, b) => b.iso.localeCompare(a.iso)).map(x => x.s);
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">Selecione...</option>` + scales.map(s => {
+    const ev = events.find(e => e.id === s.eventId);
+    return `<option value="${escapeHtml(s.id)}">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(scaleIso(s))} (${escapeHtml(coordName(s.dept))})</option>`;
+  }).join('');
+  if (scales.some(s => s.id === keep)) sel.value = keep;
+
+  function renderList() {
+    const scale = scales.find(s => s.id === sel.value);
+    if (!scale) { listEl.innerHTML = ''; if (saveBtn) saveBtn.style.display = 'none'; return; }
+    const existing = getAll('next_attendance', []).filter(a => a.scaleId === scale.id);
+    listEl.innerHTML = (scale.assignments || []).map(a => {
+      const current = attStatus(existing.find(x => x.userId === a.userId));
+      return `
+        <div class="presenca-row" data-user-id="${escapeHtml(a.userId)}">
+          <span style="font-weight:700;font-size:0.9rem;">${escapeHtml(a.userName)} <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">${escapeHtml(a.functionName)}</span></span>
+          <div class="presenca-btns">${Object.entries(ATT_STATUS).map(([key, st]) =>
+            `<button class="presenca-btn ${current === key ? st.cls : ''}" data-status="${key}" type="button" aria-pressed="${current === key}">${st.short}</button>`).join('')}</div>
+        </div>`;
+    }).join('') || `<p class="safety-note">Nenhum servo nesta escala.</p>`;
+    if (saveBtn) saveBtn.style.display = 'block';
+  }
+
+  listEl.onclick = e => {
+    const btn = e.target.closest('.presenca-btn');
+    if (!btn) return;
+    btn.parentElement.querySelectorAll('.presenca-btn').forEach(b => {
+      Object.values(ATT_STATUS).forEach(st => b.classList.remove(st.cls));
+      b.setAttribute('aria-pressed', 'false');
+    });
+    btn.classList.add(ATT_STATUS[btn.dataset.status].cls);
+    btn.setAttribute('aria-pressed', 'true');
+  };
+  sel.onchange = renderList;
+  renderList();
+
+  if (saveBtn && !saveBtn._bound) {
+    saveBtn._bound = true;
+    saveBtn.addEventListener('click', () => {
+      const scale = getAll('next_scales', []).find(s => s.id === sel.value);
+      if (!scale || !canEditCoordination(scale.dept)) return;
+      const users = getUsers();
+      document.querySelectorAll('#presencaList .presenca-row').forEach(row => {
+        const status = row.querySelector('.presenca-btn[aria-pressed="true"]')?.dataset.status;
+        if (!status) return;
+        const userId = row.dataset.userId;
+        const existing = getAll('next_attendance', []).find(a => a.scaleId === scale.id && a.userId === userId);
+        saveItem('next_attendance', {
+          id: existing?.id || `att_${scale.id}_${userId}`, scaleId: scale.id, userId,
+          status, present: status === 'serviu', updatedAt: Date.now(), updatedBy: currentUser.name,
+        });
+        // Só a ausência não justificada gera ocorrência. Corrigindo o registro, a ocorrência automática é anulada.
+        const auto = getAll('next_occurrences', []).find(o => o.userId === userId && o.scaleId === scale.id && !o.voided);
+        if (status === 'nao_justificada' && !auto) {
+          addOccurrence(userId, users.find(u => u.id === userId)?.name || 'Servo', 'Falta sem aviso',
+            `Ausência não justificada na escala de ${formatIsoDate(scaleIso(scale))}`, scale.id);
+        } else if (status !== 'nao_justificada' && auto) {
+          saveItem('next_occurrences', { id: auto.id, voided: true, voidedBy: currentUser.name, voidedAt: Date.now() });
+          const f = rawFile(userId); recordNext(f, 'Ocorrência anulada · registro corrigido para ' + ATT_STATUS[status].label, scale.dept); storeNext(f);
+        }
+      });
+      const msgEl = document.getElementById('presencaMessage');
+      if (msgEl) msgEl.textContent = 'Registros salvos. ✓';
+      toast('Registros do culto salvos! ✓', 'success');
+    });
+  }
+}
+
+// ── Ocorrências — funções core ──
+function getOccurrences(userId) {
+  const scales=getAll('next_scales',[]),access=getMinistryAccess();
+  return getAll('next_occurrences',[]).map(o=>({...o,coordinationId:o.coordinationId||scales.find(s=>s.id===o.scaleId)?.dept||''})).filter(o=>!o.voided&&
+   (!userId||userId===o.userId)&&(userId===currentUser.id||['geral','pastoral'].includes(access.level)||access.coordIds.includes(o.coordinationId)&&openPeriod(rawFile(o.userId),o.coordinationId)));
+}
+
+function isServoBlocked(userId) {
+  const blocks = getAll('next_servo_blocks', []);
+  const block = blocks.sort((a,b)=>b.until-a.until).find(b => b.userId === userId && b.until > Date.now());
+  return block || null;
+}
+
+function addOccurrence(userId,userName,reason,note='',scaleId=null,team=''){
+ const coordinationId=scaleId?getAll('next_scales',[]).find(s=>s.id===scaleId)?.dept:team;
+ const f=rawFile(userId);
+ if(!canEditCoordination(coordinationId)||!openPeriod(f,coordinationId))return;
+ if(scaleId&&getOccurrences(userId).some(o=>o.scaleId===scaleId))return;
+ const occ={id:uidNext(),userId,userName,reason,note,scaleId,coordinationId,addedBy:currentUser.name,createdAt:Date.now()};
+ saveItem('next_occurrences',occ);
+ recordNext(f,'Ocorrência · '+reason,coordinationId);
+ const count=getOccurrences(userId).filter(o=>o.coordinationId===coordinationId).length;
+ if(count&&count%3===0){
+  saveItem('next_servo_blocks',{id:uidNext(),userId,userName,coordinationId,until:Date.now()+30*86400000,reason:'3 ocorrências na mesma equipe',addedBy:currentUser.name});
+  recordNext(f,'Bloqueio geral por 30 dias', '', 'common');
+  toast(userName+' está bloqueado em todas as equipes por 30 dias.','warn');
+ }
+ storeNext(f);return occ;
+}
+
+// ── Gerenciar Ocorrências (admin view) ──
+function renderOccurrencesAdmin() {
+  const servoSel = document.getElementById('occurrenceServoSelect');
+  const blockSel = document.getElementById('blockServoSelect');
+  const listEl = document.getElementById('allOccurrencesList');
+  if (!servoSel) return;
+
+  // Preenche selects de servos (somente os que a pessoa pode editar)
+  const servants = getUsers().filter(u => u.hasServo && canEditServo(u));
+  const team=elNext('occurrenceTeam');
+  team.innerHTML=manageableCoordIds().map(t=>`<option value="${escapeHtml(t)}">${teamLabel(t)}</option>`).join('');
+  const opts=users=>'<option value="">Selecione...</option>'+users.map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join('');
+  team.onchange=()=>servoSel.innerHTML=opts(servants.filter(u=>servantCoordIds(u).includes(team.value)));
+  team.onchange();
+  if(blockSel){blockSel.innerHTML=opts(servants);blockSel.closest('.panel-form').style.display=canManage()?'':'none';}
+
+  // Botão adicionar ocorrência
+  const addBtn = document.getElementById('addOccurrenceBtn');
+  if (addBtn && !addBtn._bound) {
+    addBtn._bound = true;
+    addBtn.addEventListener('click', () => {
+      const userId = servoSel.value;
+      const reason = document.getElementById('occurrenceReason')?.value;
+      const note = document.getElementById('occurrenceNote')?.value.trim();
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      if (!servant || !canEditServo(servant)) return;
+      if(!addOccurrence(userId,servant.name,reason,note,null,team.value))return;
+      const msgEl = document.getElementById('occurrenceMessage');
+      if (msgEl) msgEl.textContent = `Ocorrência registrada para ${servant?.name || 'Servo'}. ✓`;
+      renderAllOccurrences();
+    });
+  }
+
+  // Bloquear / desbloquear
+  const blockBtn = document.getElementById('blockServoBtn');
+  const unblockBtn = document.getElementById('unblockServoBtn');
+  if (blockBtn && !blockBtn._bound) {
+    blockBtn._bound = true;
+    blockBtn.addEventListener('click', () => {
+      const userId = blockSel?.value;
+      if(!canManage())return;
+      if (!getUsers().some(u => u.id === userId && canEditServo(u))) return;
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      const until = Date.now() + 30 * 24 * 3600 * 1000;
+      saveItem('next_servo_blocks', {
+        id: `block_${Date.now()}_${userId}`,
+        userId, userName: servant?.name, until,
+        reason: 'Bloqueio manual pela liderança',
+        addedBy: currentUser.name,
+      });
+      const f=rawFile(userId);recordNext(f,'Bloqueio geral por 30 dias','','common');storeNext(f);
+      const msgEl = document.getElementById('blockMessage');
+      if (msgEl) msgEl.textContent = `${servant?.name || 'Servo'} bloqueado por 1 mês. ✓`;
+      toast(`${servant?.name} bloqueado da escala por 1 mês.`, 'warn');
+    });
+  }
+  if (unblockBtn && !unblockBtn._bound) {
+    unblockBtn._bound = true;
+    unblockBtn.addEventListener('click', () => {
+      const userId = blockSel?.value;
+      if(!canManage())return;
+      if (!getUsers().some(u => u.id === userId && canEditServo(u))) return;
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      const blocks = getAll('next_servo_blocks', []);
+      blocks.filter(b => b.userId === userId).forEach(b => {
+        saveItem('next_servo_blocks', { ...b, until: 0 });
+      });
+      const f=rawFile(userId);recordNext(f,'Desbloqueio geral','','common');storeNext(f);
+      const msgEl = document.getElementById('blockMessage');
+      if (msgEl) msgEl.textContent = `${servant?.name || 'Servo'} desbloqueado. ✓`;
+      toast(`${servant?.name} desbloqueado da escala.`, 'success');
+    });
+  }
+
+  renderAllOccurrences();
+}
+
+function renderAllOccurrences() {
+  const listEl = document.getElementById('allOccurrencesList');
+  if (!listEl) return;
+  const visibleIds = new Set(visibleServants().map(u => u.id));
+  const occs = getOccurrences(null).filter(o => visibleIds.has(o.userId)).sort((a, b) => b.createdAt - a.createdAt);
+  if (!occs.length) {
+    listEl.innerHTML = `<p class="safety-note">Nenhuma ocorrência registrada ainda.</p>`;
+    return;
+  }
+
+  // Agrupa por servo
+  const byUser = {};
+  occs.forEach(o => {
+    const key=o.userId+'|'+o.coordinationId;
+    if(!byUser[key])byUser[key]={name:escapeHtml(o.userName)+' · '+(o.coordinationId?teamLabel(o.coordinationId):'Legado'),items:[]};
+    byUser[key].items.push(o);
+  });
+
+  listEl.innerHTML = Object.entries(byUser).map(([uid, data]) => {
+    const blocked = isServoBlocked(data.items[0].userId);
+    const count = data.items.length;
+    const countColor = count >= 3 ? '#dc2626' : count >= 2 ? '#b45309' : 'var(--muted)';
+    return `
+      <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:0.95rem;">${data.name}</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:0.78rem;font-weight:800;color:${countColor};">${count} ocorrência(s)</span>
+            ${blocked ? `<span class="occurrence-badge" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.3);">🔒 Bloqueado</span>` : ''}
+          </div>
+        </div>
+        ${data.items.map(o => `
+          <div style="padding:8px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:start;gap:8px;">
+            <div>
+              <span style="font-size:0.84rem;font-weight:700;color:#dc2626;">⚠️ ${escapeHtml(o.reason)}</span>
+              ${o.note ? `<p style="margin:2px 0 0;font-size:0.78rem;color:var(--muted);">${escapeHtml(o.note)}</p>` : ''}
+            </div>
+            <span style="font-size:0.72rem;color:var(--muted);white-space:nowrap;">${new Date(o.createdAt).toLocaleDateString('pt-BR')}</span>
+          </div>
+        `).join('')}
+      </article>
+    `;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  DASHBOARD DA LIDERANÇA (Fase 4)
+//  Liderança geral/pastoral: todas as coordenações. Coordenador: só as suas.
+//  Os filtros escolhem pessoas; clicar em um indicador abre a lista correspondente.
+// ══════════════════════════════════════════════════
+const dashState = { month: '', area: '', status: '', cell: '', presence: '', reports: '', drill: '' };
+
+const DASH_KPIS = [
+  { key: 'all',      label: 'Servos cadastrados', test: () => true },
+  { key: 'active',   label: 'Servos ativos',      test: r => r.file.status === 'ativo' },
+  { key: 'cell',     label: 'Inseridos em células', test: r => r.file.inCell === 'sim' },
+  { key: 'nocell',   label: 'Sem célula',         test: r => r.file.inCell !== 'sim' },
+  { key: 'done',     label: 'Relatórios realizados', test: r => r.done > 0, count: rows => rows.reduce((n, r) => n + r.done, 0) },
+  { key: 'pending',  label: 'Relatórios pendentes',  test: r => r.pending > 0, count: rows => rows.reduce((n, r) => n + r.pending, 0) },
+];
+
+function dashPresenceBand(rate) {
+  if (rate == null) return 'none';
+  return rate >= 80 ? 'high' : rate >= 50 ? 'mid' : 'low';
+}
+
+// Uma linha por servo visível, já com os números do mês e da equipe filtrados.
+function dashRows(access) {
+  const { month, area } = dashState;
+  const vis = visibleCoordIds(access);
+  const teams = area ? [area] : vis;
+  const keys = reportKeySet(month);
+  const pairs = reportPairs(access, month).filter(p => teams.includes(p.coordId));
+  const range = { from: `${month}-01`, to: `${month}-31` };
+  return visibleServants(access)
+    .filter(u => servantCoordIds(u).some(t => teams.includes(t)))
+    .map(u => {
+      const mine = pairs.filter(p => p.user.id === u.id);
+      const done = mine.filter(p => isReported(keys, u.id, p.coordId)).length;
+      return { user: u, file: getServoFile(u.id, area), stats: getServoStats(u.id, teams, range),
+               done, pending: mine.length - done, pendingTeams: mine.filter(p => !isReported(keys, u.id, p.coordId)).map(p => p.coordId) };
+    });
+}
+
+function dashFilter(rows) {
+  const { status, cell, presence, reports } = dashState;
+  return rows.filter(r =>
+    (!status || (status === '__followup' ? r.file.needsFollowUp : r.file.status === status)) &&
+    (!cell || (cell === 'sim' ? r.file.inCell === 'sim' : r.file.inCell !== 'sim')) &&
+    (!presence || dashPresenceBand(r.stats.rate) === presence) &&
+    (!reports || (reports === 'pendentes' ? r.pending > 0 : r.pending === 0 && r.done > 0)));
+}
+
+function renderLeaderDashboard() {
+  const filtersEl = document.getElementById('leaderFilters');
+  if (!filtersEl) return;
+  const access = getMinistryAccess();
+  if (!access.level) { filtersEl.innerHTML = ''; return; }
+  if (!dashState.month) dashState.month = currentMonthKey();
+  const vis = visibleCoordIds(access);
+  if (dashState.area && !vis.includes(dashState.area)) dashState.area = '';
+
+  const opt = (v, l, cur) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(l)}</option>`;
+  const select = (key, label, options) =>
+    `<label class="ficha-field">${label}<select data-dash="${key}">${options}</select></label>`;
+  filtersEl.innerHTML =
+    select('month', 'Período', monthOptions(12).map(m => opt(m, formatMonthKey(m), dashState.month)).join('')) +
+    select('area', 'Coordenação', opt('', 'Todas', dashState.area) + getCoordinations().filter(c => vis.includes(c.id)).map(c => opt(c.id, c.name, dashState.area)).join('')) +
+    select('status', 'Status', opt('', 'Todos', dashState.status) + Object.entries(SERVO_STATUS).map(([k, v]) => opt(k, v.label, dashState.status)).join('') + opt('__followup', 'Necessita de acompanhamento', dashState.status)) +
+    select('cell', 'Célula', opt('', 'Todos', dashState.cell) + opt('sim', 'Em célula', dashState.cell) + opt('nao', 'Sem célula', dashState.cell)) +
+    select('presence', 'Presença em escala', opt('', 'Todas', dashState.presence) + opt('high', '80% ou mais', dashState.presence) + opt('mid', '50% a 79%', dashState.presence) + opt('low', 'Abaixo de 50%', dashState.presence) + opt('none', 'Sem registro', dashState.presence)) +
+    select('reports', 'Relatórios', opt('', 'Todos', dashState.reports) + opt('pendentes', 'Com pendência', dashState.reports) + opt('realizados', 'Em dia', dashState.reports));
+  filtersEl.onchange = e => {
+    const key = e.target.dataset.dash;
+    if (!key) return;
+    dashState[key] = e.target.value;
+    renderLeaderDashboard();
+  };
+
+  const all = dashRows(access);
+  const rows = dashFilter(all);
+
+  // Indicadores (clicáveis)
+  document.getElementById('leaderKpis').innerHTML = DASH_KPIS.map(k => {
+    const n = k.count ? k.count(rows) : rows.filter(k.test).length;
+    return `<button type="button" class="servo-stat-card dash-kpi${dashState.drill === k.key ? ' active' : ''}" data-kpi="${k.key}" aria-pressed="${dashState.drill === k.key}">
+      <div class="stat-label">${k.label}</div><div class="stat-num">${n}</div></button>`;
+  }).join('');
+  document.getElementById('leaderKpis').onclick = e => {
+    const b = e.target.closest('[data-kpi]');
+    if (!b) return;
+    dashState.drill = dashState.drill === b.dataset.kpi ? '' : b.dataset.kpi;
+    renderLeaderDashboard();
+  };
+
+  // Acompanhamento mensal por coordenação (% de relatórios realizados)
+  const keys = reportKeySet(dashState.month);
+  const ids = new Set(rows.map(r => r.user.id));
+  const pairs = reportPairs(access, dashState.month).filter(p => ids.has(p.user.id));
+  const coords = getCoordinations().filter(c => vis.includes(c.id) && (!dashState.area || c.id === dashState.area));
+  document.getElementById('leaderByCoord').innerHTML = `<h3>Acompanhamento mensal por coordenação</h3>` + coords.map(c => {
+    const group = pairs.filter(p => p.coordId === c.id);
+    const done = group.filter(p => isReported(keys, p.user.id, c.id)).length;
+    const pct = group.length ? Math.round(done / group.length * 100) : null;
+    return `<div class="dash-bar"><span>${escapeHtml(c.name)}</span>
+      <div class="dash-track"><div style="width:${pct ?? 0}%"></div></div><strong>${pct == null ? '—' : pct + '%'}</strong></div>`;
+  }).join('');
+
+  // Pendências por área
+  const late = dashState.month < currentMonthKey();
+  const pendRows = coords.flatMap(c => {
+    const reportsMissing = pairs.filter(p => p.coordId === c.id && !isReported(keys, p.user.id, c.id)).length;
+    const care = rows.filter(r => servantCoordIds(r.user).includes(c.id) && getServoFile(r.user.id, c.id).needsFollowUp).length;
+    return [
+      reportsMissing && [c.name, late ? 'Relatórios em atraso' : 'Relatórios pendentes', reportsMissing],
+      care && [c.name, 'Necessita de acompanhamento', care],
+    ].filter(Boolean);
+  }).sort((a, b) => b[2] - a[2]);
+  document.getElementById('leaderPending').innerHTML = `<h3>Pendências para acompanhamento</h3>` + (pendRows.length
+    ? `<table class="dash-table"><thead><tr><th>Área</th><th>Tipo de pendência</th><th>Qtd.</th></tr></thead><tbody>${pendRows.map(([a, t, n]) =>
+        `<tr><td>${escapeHtml(a)}</td><td>${escapeHtml(t)}</td><td>${n}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="safety-note">Nenhuma pendência neste período.</p>');
+
+  // Detalhamento do indicador escolhido
+  const drillEl = document.getElementById('leaderDrill');
+  const kpi = DASH_KPIS.find(k => k.key === dashState.drill);
+  drillEl.hidden = !kpi;
+  if (!kpi) { drillEl.innerHTML = ''; return; }
+  const list = rows.filter(kpi.test).sort((a, b) => String(a.user.name).localeCompare(String(b.user.name), 'pt-BR'));
+  drillEl.innerHTML = `<h3>${escapeHtml(kpi.label)} · ${list.length}</h3>` + (list.map(r => `
+    <button type="button" class="ficha-card" data-dash-user="${escapeHtml(r.user.id)}">
+      ${servoAvatarHtml(r.user, 36)}
+      <span style="flex:1;min-width:0;display:grid;gap:3px;">
+        <strong>${escapeHtml(r.user.name)}</strong>
+        <span style="font-size:0.76rem;color:var(--blue);font-weight:700;">${escapeHtml(formatServoType(r.user.servoType))}</span>
+        <span style="display:flex;flex-wrap:wrap;gap:6px;">${servoStatusBadge(r.file.status)}${r.file.needsFollowUp ? servoFollowUpBadge() : ''}
+          ${r.pending ? `<span class="occurrence-badge" style="background:rgba(220,38,38,0.1);color:#dc2626;border:1px solid rgba(220,38,38,0.3);">Relatório: ${escapeHtml(r.pendingTeams.map(coordName).join(', '))}</span>` : ''}</span>
+        <span style="font-size:0.76rem;color:var(--muted);">${r.file.inCell === 'sim' ? 'Em célula' : 'Sem célula'} · Presença ${r.stats.rate == null ? 'sem registro' : r.stats.rate + '%'}</span>
+      </span><span aria-hidden="true" style="color:var(--muted)">›</span>
+    </button>`).join('') || '<p class="safety-note">Ninguém com esses filtros.</p>');
+  drillEl.onclick = e => {
+    const b = e.target.closest('[data-dash-user]');
+    if (b) openServoFicha(b.dataset.dashUser, dashState.area);
+  };
+}
+
+(function injectDashStyles() {
+  if (document.getElementById('dash-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'dash-styles';
+  style.textContent = `
+    .dash-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:16px; }
+    .dash-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+    .dash-kpi { font-family:inherit; color:var(--ink); cursor:pointer; text-align:left; display:grid; gap:8px; }
+    .dash-kpi .stat-num { color:var(--ink); margin:0; }
+    .dash-kpi:hover, .dash-kpi.active { border-color:var(--blue); box-shadow:0 0 0 2px rgba(47,115,248,0.2); }
+    .dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; margin-bottom:16px; }
+    .dash-box { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--surface); display:grid; gap:10px; align-content:start; }
+    .dash-box h3 { font-size:0.95rem; margin:0; }
+    .dash-bar { display:grid; grid-template-columns:minmax(90px,120px) 1fr 44px; align-items:center; gap:10px; font-size:0.86rem; }
+    .dash-track { height:8px; background:var(--line); border-radius:99px; overflow:hidden; }
+    .dash-track div { height:100%; background:var(--blue); border-radius:99px; }
+    .dash-bar strong { text-align:right; }
+    .dash-table { width:100%; border-collapse:collapse; font-size:0.84rem; }
+    .dash-table th { text-align:left; color:var(--muted); font-weight:700; padding:6px 4px; border-bottom:1px solid var(--line); }
+    .dash-table td { padding:8px 4px; border-bottom:1px solid var(--line); }
+    @media (max-width:560px) { .dash-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ── Dashboard ──
+function renderServoDashboard() {
+  renderLeaderDashboard();
+  const summaryEl = document.getElementById('dashboardSummary');
+  const byServoEl = document.getElementById('dashboardByServo');
+  const byCultEl = document.getElementById('dashboardByCult');
+  if (!summaryEl) return;
+
+  const servants = visibleServants();
+  const servantIds = new Set(servants.map(u => u.id));
+  const visCoords = visibleCoordIds();
+  const scales = getAll('next_scales', []).filter(s => visCoords.includes(s.dept));
+  const occs = getOccurrences(null).filter(o => servantIds.has(o.userId));
+  // Cancelamentos não entram nas métricas.
+  const attendance = getAll('next_attendance', []).filter(a => servantIds.has(a.userId) && scales.some(s => s.id === a.scaleId) && attStatus(a) !== 'cancelado');
+  const events = scaleEvents();
+  const blocks = getAll('next_servo_blocks', []).filter(b => b.until > Date.now());
+
+  const totalServants = servants.filter(u => getServoFile(u.id).status === 'ativo').length;
+  const totalScales = scales.length;
+  const totalOccs = occs.length;
+
+  summaryEl.innerHTML = `
+    <div class="servo-stat-card">
+      <div class="stat-num" style="color:var(--blue);">${totalServants}</div>
+      <div class="stat-label">Servos Ativos</div>
+    </div>
+    <div class="servo-stat-card">
+      <div class="stat-num" style="color:#10b981;">${totalScales}</div>
+      <div class="stat-label">Escalas Criadas</div>
+    </div>
+    <div class="servo-stat-card">
+      <div class="stat-num" style="color:${totalOccs > 0 ? '#dc2626' : '#10b981'};">${totalOccs}</div>
+      <div class="stat-label">Ocorrências</div>
+    </div>
+  `;
+
+  // Por servo
+  byServoEl.innerHTML = servants.map(u => {
+    const userOccs=visCoords.map(t=>[t,occs.filter(o=>o.userId===u.id&&o.coordinationId===t).length]).filter(x=>x[1]).map(([t,n])=>teamLabel(t)+' · '+n).join(' / ');
+    const userAtt = attendance.filter(a => a.userId === u.id);
+    const presences = userAtt.filter(a => a.present).length;
+    const absences = userAtt.filter(a => !a.present).length;
+    const total = userAtt.length;
+    const rate = total > 0 ? Math.round((presences / total) * 100) : null;
+    const blocked = blocks.some(b => b.userId === u.id);
+    const barColor = (rate ?? 100) >= 80 ? '#10b981' : (rate ?? 100) >= 60 ? '#f59e0b' : '#dc2626';
+
+    return `
+      <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.92rem;">${escapeHtml(u.name)}</strong>
+            <span style="display:block;font-size:0.74rem;color:var(--blue);font-weight:700;">${formatServoType(u.servoType)}</span>
+          </div>
+          <div style="text-align:right;">
+            ${blocked ? `<span class="occurrence-badge" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.3);">🔒</span>` : ''}
+            ${userOccs ? `<span class="occurrence-badge" style="background:rgba(251,191,36,0.12);color:#92400e;border:1px solid rgba(251,191,36,0.3);">${userOccs} occ.</span>` : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:14px;font-size:0.8rem;font-weight:700;color:var(--muted);margin-bottom:8px;">
+          <span>✅ ${presences} presente(s)</span>
+          <span>❌ ${absences} falta(s)</span>
+          ${rate !== null ? `<span style="color:${barColor};">📊 ${rate}%</span>` : ''}
+        </div>
+        ${rate !== null ? `
+          <div style="height:5px;background:var(--line);border-radius:99px;overflow:hidden;">
+            <div style="height:100%;width:${rate}%;background:${barColor};border-radius:99px;transition:width 600ms;"></div>
+          </div>
+        ` : '<p style="font-size:0.78rem;color:var(--muted);margin:0;">Nenhuma presença registrada ainda.</p>'}
+      </article>
+    `;
+  }).join('') || `<p class="safety-note">Nenhum servo cadastrado ainda.</p>`;
+
+  // Por culto
+  byCultEl.innerHTML = scales.map(scale => {
+    const ev = events.find(e => e.id === scale.eventId);
+    const scaleAtt = attendance.filter(a => a.scaleId === scale.id);
+    const present = scaleAtt.filter(a => a.present).length;
+    const absent = scaleAtt.filter(a => !a.present).length;
+    const total = scale.assignments?.length || 0;
+    const scaleOccs = occs.filter(o => o.scaleId === scale.id).length;
+
+    return `
+      <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
+        <strong style="font-size:0.9rem;">${ev ? `${ev.title} — Dia ${ev.date}` : 'Evento'}</strong>
+        <span style="display:block;font-size:0.76rem;color:var(--blue);font-weight:700;margin-bottom:8px;">Equipe ${escapeHtml(coordName(scale.dept))} · ${total} servo(s) escalado(s)</span>
+        <div style="display:flex;gap:14px;font-size:0.8rem;font-weight:700;color:var(--muted);">
+          <span>✅ ${present} presente(s)</span>
+          <span>❌ ${absent} falta(s)</span>
+          ${scaleOccs > 0 ? `<span style="color:#dc2626;">⚠️ ${scaleOccs} ocorrência(s)</span>` : ''}
+        </div>
+      </article>
+    `;
+  }).join('') || `<p class="safety-note">Nenhuma escala criada ainda.</p>`;
+}
+
+// ══════════════════════════════════════════════════
+//  COORDENAÇÕES + ACESSO MINISTERIAL
+//  - Cada coordenação (Integração, Intercessão, Servos...) é um registro
+//    em `next_coordinations`. O id é o mesmo valor usado em `servoType` dos servos.
+//  - Quem coordena fica em `coordinatorIds` da própria coordenação (fonte única).
+//  - Liderança geral e Pastoral são definidas por `ministryAccess` no usuário:
+//      'geral'    → vê e edita todas as coordenações
+//      'pastoral' → vê todas, somente consulta
+//    Quem consta como coordenador de alguma coordenação tem acesso só a ela.
+// ══════════════════════════════════════════════════
+const COORDINATIONS_COLLECTION = 'next_coordinations';
+
+const DEFAULT_COORDINATIONS = [
+  { id: 'Servo', name: 'Servos', coordinatorIds: [], functions: functionsMap.Servo },
+  { id: 'Intercessao', name: 'Intercessão', coordinatorIds: ['usr_22'], functions: functionsMap.Intercessao },
+  { id: 'Integracao', name: 'Integração', coordinatorIds: ['usr_20', 'usr_21'], functions: functionsMap.Integracao },
+];
+
+function ensureCoordinationsSeed() {
+  let stored = [];
+  try { stored = JSON.parse(localStorage.getItem(COORDINATIONS_COLLECTION)) || []; } catch { stored = []; }
+  if (stored.length) {
+    // Atualiza só o catálogo de funções. Mantém responsáveis e registros anteriores.
+    for (const c of stored) {
+      if (!['Servo','Integracao'].includes(c.id) || c.catalogT04) continue;
+      const functions = c.id === 'Integracao' ? ['Integração'] :
+        [...new Set([...functionsMap.Servo, ...(c.functions || []).filter(f => generalRole('Servo',f) && !['integracao','intercessao'].includes(slug(f)))])];
+      saveItem(COORDINATIONS_COLLECTION, {...c, functions, catalogT04:true});
+    }
+    return;
+  }
+  if (!USE_MOCK_DB) return; // No modo real, as coordenações vêm do banco.
+  const now = Date.now();
+  DEFAULT_COORDINATIONS.forEach((c, i) => {
+    saveItem(COORDINATIONS_COLLECTION, { ...c, functions: [...(c.functions || [])], order: i, catalogT04: true, createdAt: now + i });
+  });
+}
+
+function getCoordinations() {
+  ensureCoordinationsSeed();
+  return getAll(COORDINATIONS_COLLECTION, []).filter(c => !archivedTeam(c.id)).sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+}
+
+function coordName(id) {
+  return getCoordinations().find(c => c.id === id)?.name || String(id);
+}
+
+function coordFunctions(id) {
+  const c = getCoordinations().find(x => x.id === id);
+  return (c && Array.isArray(c.functions)) ? c.functions : (functionsMap[id] || []);
+}
+
+// ── Níveis de acesso ──
+function getMinistryAccess() {
+  const rec = getUsers().find(u => u.id === currentUser.id) || currentUser;
+  const coordIds = getCoordinations()
+    .filter(c => (c.coordinatorIds || []).includes(currentUser.id))
+    .map(c => c.id);
+  let level = '';
+  if (rec.ministryAccess === 'geral') level = 'geral';
+  else if (rec.ministryAccess === 'pastoral') level = 'pastoral';
+  else if (coordIds.length) level = 'coordenacao';
+  return { level, coordIds };
+}
+
+function canUseMinistryTools() { return Boolean(getMinistryAccess().level); }
+
+// Coordenações que a pessoa pode VER
+function visibleCoordIds(access = getMinistryAccess()) {
+  if (access.level === 'geral' || access.level === 'pastoral') return getCoordinations().map(c => c.id);
+  return access.level === 'coordenacao' ? access.coordIds : [];
+}
+
+// Coordenações que a pessoa pode EDITAR (pastoral é só consulta)
+function manageableCoordIds(access = getMinistryAccess()) {
+  if (access.level === 'geral') return getCoordinations().map(c => c.id);
+  return access.level === 'coordenacao' ? access.coordIds : [];
+}
+
+function canEditCoordination(coordId, access = getMinistryAccess()) {
+  return manageableCoordIds(access).includes(coordId);
+}
+
+function servantCoordIds(user) {
+  return [...new Set(user?.servoType || [])].filter(id => !archivedTeam(id));
+}
+
+function visibleServants(access = getMinistryAccess()) {
+  const vis = visibleCoordIds(access);
+  return getUsers().filter(u => u.hasServo && servantCoordIds(u).some(id => vis.includes(id)));
+}
+
+function canEditServo(user, access = getMinistryAccess()) {
+  const man = manageableCoordIds(access);
+  return servantCoordIds(user).some(id => man.includes(id));
+}
+
+function ministryAccessLabel(access = getMinistryAccess()) {
+  if (access.level === 'geral') return '🔑 Liderança geral';
+  if (access.level === 'pastoral') return '🕊️ Pastoral · somente consulta';
+  if (access.level === 'coordenacao') return `🧭 Coordenação: ${access.coordIds.map(coordName).join(', ')}`;
+  return '';
+}
+
+function renderMinistryBadge() {
+  const el = document.getElementById('ministryAccessBadge');
+  if (!el) return;
+  const label = ministryAccessLabel();
+  el.innerHTML = label
+    ? `<span class="occurrence-badge" style="background:rgba(47,115,248,0.12);color:var(--blue);border:1px solid rgba(47,115,248,0.3);margin-bottom:14px;">${escapeHtml(label)}</span>`
+    : '';
+}
+
+// Mostra/esconde as abas da Área dos Servos conforme o acesso
+function canOpenServoTab(key, access = getMinistryAccess()) {
+  if (['minhas-escalas','historico','funcoes'].includes(key)) return !!access.level || hasTeam();
+  if (['meu-ministerio','ocorrencias-jovem','grupo-semana'].includes(key)) return hasTeam();
+  if (['presenca','ocorrencias-admin'].includes(key)) return ['geral','coordenacao'].includes(access.level);
+  if (key === 'coordenacoes') return access.level === 'geral';
+  return ['fichas','relatorios','dashboard'].includes(key) && !!access.level;
+}
+
+function applyMinistryTabs() {
+  const access = getMinistryAccess();
+  const tabs = [...document.querySelectorAll('.servos-tab')];
+  const active = tabs.find(t=> t.classList.contains('active') && canOpenServoTab(t.dataset.stab,access));
+  const selected = active?.dataset.stab || 'minhas-escalas';
+  for (const tab of tabs) {
+    const key = tab.dataset.stab;
+    const show = canOpenServoTab(key,access);
+    const on = show && key === selected;
+    tab.disabled = !show;
+    tab.style.display = show ? '' : 'none';
+    tab.classList.toggle('active',on);
+    tab.setAttribute('aria-pressed',String(on));
+    tab.setAttribute('aria-controls','stab-'+key);
+    document.getElementById('stab-'+key).style.display = on ? '' : 'none';
+  }
+  renderMinistryBadge();
+  renderNotices();
+}
+
+// Cada equipe escala somente os seus integrantes.
+function eligibleDeptTypes(dept) {
+  return [dept];
+}
+
+// ── Tela "Coordenações" (somente liderança geral) ──
+function renderCoordinationsAdmin() {
+  const listEl = document.getElementById('coordList');
+  const accessEl = document.getElementById('coordAccessList');
+  if (!listEl) return;
+
+  const access = getMinistryAccess();
+  if (access.level !== 'geral') {
+    listEl.innerHTML = `<p class="safety-note">Somente a liderança geral gerencia coordenações.</p>`;
+    if (accessEl) accessEl.innerHTML = '';
+    return;
+  }
+
+  // Liga os eventos uma única vez
+  if (!listEl._bound) {
+    listEl._bound = true;
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-coord-edit]');
+      if (btn) openCoordinationEditor(btn.dataset.coordEdit);
+    });
+    document.getElementById('coordNewBtn')?.addEventListener('click', () => openCoordinationEditor(''));
+    accessEl?.addEventListener('change', onMinistryAccessChange);
+  }
+
+  const users = getUsers();
+  const nameOf = (id) => users.find(u => u.id === id)?.name || 'Usuário removido';
+  const servants = users.filter(u => u.hasServo);
+
+  listEl.innerHTML = getCoordinations().map(c => {
+    const count = servants.filter(u => servantCoordIds(u).includes(c.id)).length;
+    const coords = (c.coordinatorIds || []).map(nameOf);
+    const fnCount = (c.functions || []).length;
+    return `
+      <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);display:flex;align-items:center;gap:12px;">
+        <div style="flex:1;min-width:0;display:grid;gap:3px;">
+          <strong style="font-size:0.98rem;">${escapeHtml(c.name)}</strong>
+          <span style="font-size:0.8rem;color:${coords.length ? 'var(--ink)' : '#b45309'};font-weight:700;">
+            ${coords.length ? '🧭 ' + escapeHtml(coords.join(' e ')) : '⚠️ Sem coordenador'}
+          </span>
+          <span style="font-size:0.76rem;color:var(--muted);">${count} servo(s) · ${fnCount} função(ões) de escala</span>
+        </div>
+        <button type="button" data-coord-edit="${escapeHtml(c.id)}" style="min-height:38px;padding:0 14px;border:1.5px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-weight:700;cursor:pointer;">Editar</button>
+      </article>`;
+  }).join('');
+
+  // Quem tem acesso geral / pastoral
+  if (accessEl) {
+    const staffRoles = ['lider', 'sublider', 'pastor', 'missionaria', 'admin'];
+    const staff = users
+      .filter(u => staffRoles.includes(u.role) || u.ministryAccess)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    accessEl.innerHTML = staff.map(u => `
+      <div class="presenca-row">
+        <span style="font-weight:700;font-size:0.9rem;">${escapeHtml(u.name)}
+          <span style="display:block;font-size:0.76rem;color:var(--muted);font-weight:500;">${escapeHtml(roleLabels[u.role] || u.role)}</span>
+        </span>
+        <select data-access-user="${escapeHtml(u.id)}" style="border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--ink);font-family:inherit;max-width:190px;">
+          <option value="" ${!u.ministryAccess ? 'selected' : ''}>Sem acesso geral</option>
+          <option value="pastoral" ${u.ministryAccess === 'pastoral' ? 'selected' : ''}>Pastoral (consulta)</option>
+          <option value="geral" ${u.ministryAccess === 'geral' ? 'selected' : ''}>Liderança geral</option>
+        </select>
+      </div>`).join('');
+  }
+}
+
+function onMinistryAccessChange(e) {
+  if (!canManage()) return;
+  const sel = e.target.closest('[data-access-user]');
+  if (!sel) return;
+  const user = getUsers().find(u => u.id === sel.dataset.accessUser);
+  if (!user) return;
+  const newValue = sel.value;
+
+  if (user.ministryAccess === 'geral' && newValue !== 'geral') {
+    const otherGeral = getUsers().filter(u => u.id !== user.id && u.ministryAccess === 'geral').length;
+    if (!otherGeral) {
+      toast('Precisa existir pelo menos uma pessoa com acesso de liderança geral.', 'warn', 4500);
+      renderCoordinationsAdmin();
+      return;
+    }
+  }
+
+  const apply = () => {
+    saveItem('next_users', { ...user, ministryAccess: newValue });
+    toast(`Acesso de ${user.name} atualizado.`, 'success');
+    if (user.id === currentUser.id) { location.reload(); return; }
+    setupPermissions();
+    renderCoordinationsAdmin();
+    applyMinistryTabs();
+  };
+
+  if (user.id === currentUser.id && newValue !== 'geral') {
+    showConfirm('Você vai perder o seu próprio acesso de liderança geral. Continuar?', apply, () => renderCoordinationsAdmin());
+  } else {
+    apply();
+  }
+}
+
+function openCoordinationEditor(coordId) {
+  if (getMinistryAccess().level !== 'geral') return;
+  document.getElementById('coordOverlay')?.remove();
+
+  const all = getCoordinations();
+  const existing = all.find(c => c.id === coordId) || null;
+  const c = existing || { name: '', coordinatorIds: [], functions: [] };
+  const users = getUsers()
+    .filter(u => u.role !== 'responsavel')
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+
+  const overlay = document.createElement('div');
+  overlay.id = 'coordOverlay';
+  overlay.className = 'ficha-overlay';
+  overlay.innerHTML = `
+    <div class="ficha-modal" role="dialog" aria-modal="true" aria-label="${existing ? 'Editar coordenação' : 'Nova coordenação'}">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+        <h2 style="margin:0;font-size:1.2rem;flex:1;">${existing ? 'Editar coordenação' : 'Nova coordenação'}</h2>
+        <button type="button" id="coordClose" aria-label="Fechar" style="border:0;background:transparent;color:var(--muted);font-size:1.6rem;cursor:pointer;">×</button>
+      </div>
+      <form id="coordForm" class="ficha-grid" novalidate>
+        <label class="ficha-field full">Nome da coordenação
+          <input id="cName" type="text" maxlength="40" value="${escapeHtml(c.name)}" placeholder="Ex.: Recepção">
+        </label>
+
+        <div class="full" style="display:grid;gap:6px;">
+          <span style="font-weight:700;font-size:0.84rem;">Coordenadores</span>
+          <input id="cSearch" type="search" placeholder="Buscar pessoa..." style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;">
+          <div id="cUsers" style="max-height:200px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px;display:grid;gap:2px;">
+            ${users.map(u => `
+              <label data-name="${escapeHtml(String(u.name).toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:8px;border-radius:6px;font-size:0.88rem;font-weight:600;cursor:pointer;">
+                <input type="checkbox" class="c-coord-check" value="${escapeHtml(u.id)}" ${(c.coordinatorIds || []).includes(u.id) ? 'checked' : ''} style="width:18px;height:18px;">
+                <span>${escapeHtml(u.name)} <small style="color:var(--muted);font-weight:500;">· ${escapeHtml(roleLabels[u.role] || u.role)}</small></span>
+              </label>`).join('')}
+          </div>
+          <span style="font-size:0.76rem;color:var(--muted);">Coordenadores passam a ver e editar somente os servos desta coordenação.</span>
+        </div>
+
+        <label class="ficha-field full">Funções da escala (uma por linha)
+          <textarea id="cFunctions" ${coordId === 'Integracao' ? 'readonly' : ''} rows="5" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:0.9rem;font-weight:500;resize:vertical;" placeholder="Ex.:&#10;Vocal&#10;Violão&#10;Bateria">${escapeHtml((c.functions || []).join('\n'))}</textarea>
+        </label>
+
+        <div class="full" style="display:flex;gap:10px;">
+          <button class="primary-button" type="submit" style="flex:1;">${existing ? 'Salvar alterações' : 'Criar coordenação'}</button>
+          <button type="button" id="coordCancel" style="min-height:44px;padding:0 18px;border:1.5px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-weight:700;cursor:pointer;">Cancelar</button>
+        </div>
+        <p class="form-message full" id="coordMessage" role="status" style="margin:0;"></p>
+      </form>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  const $ = (sel) => overlay.querySelector(sel);
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  $('#coordClose').addEventListener('click', close);
+  $('#coordCancel').addEventListener('click', close);
+
+  $('#cSearch').addEventListener('input', () => {
+    const term = $('#cSearch').value.trim().toLowerCase();
+    overlay.querySelectorAll('#cUsers label').forEach(l => {
+      l.style.display = !term || l.dataset.name.includes(term) ? '' : 'none';
+    });
+  });
+
+  $('#coordForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const msg = $('#coordMessage');
+    msg.style.color = '#b91c1c';
+    const name = $('#cName').value.trim().slice(0, 40);
+    if (name.length < 2) { msg.textContent = 'Informe o nome da coordenação.'; return; }
+    if (all.some(x => x.id !== coordId && x.name.toLowerCase() === name.toLowerCase())) {
+      msg.textContent = 'Já existe uma coordenação com esse nome.';
+      return;
+    }
+
+    const coordinatorIds = [...overlay.querySelectorAll('.c-coord-check:checked')].map(i => i.value);
+    const functions = [...new Set($('#cFunctions').value.split('\n').map(s => s.trim().slice(0, 40)).filter(Boolean))].slice(0, 30);
+
+    if (coordId === 'Servo' && functions.some(f => ['integracao','intercessao','manutencao'].includes(slug(f)))) {
+      msg.textContent = 'Manutenção foi retirada. Integração e Intercessão publicam suas próprias escalas.';
+      return;
+    }
+    let id = coordId;
+    if (!id) {
+      id = `coord_${slug(name) || 'nova'}`;
+      let n = 2;
+      while (all.some(x => x.id === id)) id = `coord_${slug(name) || 'nova'}_${n++}`;
+    }
+
+    saveItem(COORDINATIONS_COLLECTION, {
+      ...(existing || {}),
+      id, name, coordinatorIds, functions,
+      order: existing ? existing.order : all.length,
+      updatedAt: Date.now(),
+      updatedBy: currentUser.name,
+    });
+
+    toast(existing ? 'Coordenação atualizada! ✓' : 'Coordenação criada! ✓', 'success');
+    setupPermissions();
+    renderCoordinationsAdmin();
+    applyMinistryTabs();
+    close();
+  });
+}
+
+// ══════════════════════════════════════════════════
+//  FICHA DO SERVO + STATUS MINISTERIAL
+//  Dados da ficha ficam em `next_servo_files` (1 registro por servo, id = id do usuário).
+//  A ficha é única e compartilhada entre as coordenações do servo; o histórico mostra quem alterou.
+//  Telefone, aniversário e foto continuam vindo do Perfil do próprio servo.
+// ══════════════════════════════════════════════════
+const SERVO_FILES_COLLECTION = 'next_servo_files';
+
+const SERVO_STATUS = {
+  ativo:      { label: 'Ativo',                    color: '#059669', bg: 'rgba(16,185,129,0.12)',  help: 'Servindo normalmente e disponível para escala.' },
+  integracao: { label: 'Em integração',            color: '#2f73f8', bg: 'rgba(47,115,248,0.12)',  help: 'Novo servo em processo de adaptação.' },
+  afastado:   { label: 'Temporariamente afastado', color: '#b45309', bg: 'rgba(251,191,36,0.18)',  help: 'Fora das escalas por um período definido.' },
+  inativo:    { label: 'Inativo',                  color: '#6b7280', bg: 'rgba(107,114,128,0.15)', help: 'Não está servindo atualmente.' },
+};
+
+const SERVO_FILE_DEFAULTS = {
+  status: 'ativo',
+  awayUntil: '',
+  needsFollowUp: false,
+  role: '',
+  joinedAt: '',
+  lastFollowUp: '',
+  inCell: '',          // '' = não informado | 'sim' | 'nao'
+  cellId: '',
+  cellName: '',
+  cellLeader: '',
+  guardianName: '',
+  guardianPhone: '',
+  history: [],
+};
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatIsoDate(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = String(iso).split('-');
+  return y && m && d ? `${d}/${m}/${y}` : '—';
+}
+
+// T06–T08. Uma ficha por pessoa, períodos independentes e histórico imutável pela interface.
+const elNext = id => document.getElementById(id);
+const personNext = id => getUsers().find(u=>u.id===id);
+const teamLabel = id => escapeHtml(coordName(id));
+const uidNext = () => Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+const isoLocal = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+function ageNext(birth, fallback='') {
+  if(!birth) return fallback;
+  const now=todayIso();
+  return +now.slice(0,4)-Number(birth.slice(0,4))-(now.slice(5)<birth.slice(5)?1:0);
+}
+function recordNext(f,text,coordinationId='',scope='team'){
+  f.history.push({at:Date.now(),by:currentUser.name,byId:currentUser.id,text,coordinationId,scope});
+}
+function storeNext(f) {
+  return saveItem(SERVO_FILES_COLLECTION,{...f,updatedAt:Date.now(),updatedBy:currentUser.name});
+}
+function rawFile(id){
+  const row=dbApi.getOne(SERVO_FILES_COLLECTION,id);
+  return {...SERVO_FILE_DEFAULTS,history:[],periods:[],leaves:[],notices:[],...(row||{}),id};
+}
+function openPeriod(f,team){return f.periods.find(p=>p.team===team&&!p.end);}
+function mayReadFile(id){
+  const a=getMinistryAccess();
+  return ['geral','pastoral'].includes(a.level) || (a.level==='coordenacao' && visibleServants(a).some(u=>u.id===id));
+}
+function migrateRecords(){
+  for(const u of getUsers()){
+    const f=rawFile(u.id);
+    if(f.schema===8) continue;
+    if(u.role==='jovem'&&(u.responsible||f.guardianName)&&!u.guardianState&&!u.guardianId)
+      saveItem('next_users',{id:u.id,guardianState:'pending'});
+    const patch={};
+    for(const [k,v] of Object.entries({responsible:f.guardianName,guardianPhone:f.guardianPhone,cellId:f.cellId,cellName:f.cellName}))
+      if(v && !u[k]) patch[k]=v;
+    if(u.hasCell==null && f.inCell) patch.hasCell=f.inCell==='sim';
+    if(!u.guardianState && u.id==='usr_7' && u.responsible==='Ana Costa' && !u.guardianId && personNext('usr_11')?.childName===u.name)
+      Object.assign(patch,{guardianId:'usr_11',guardianState:'confirmed'});
+    if(Object.keys(patch).length) saveItem('next_users',{id:u.id,...patch});
+    if(!u.hasServo && !dbApi.getOne(SERVO_FILES_COLLECTION,u.id))continue;
+    const active=(u.hasServo?servantCoordIds(u):[]).filter(t=>getCoordinations().some(c=>c.id===t));
+    for (const team of active){
+      const period={id:uidNext(),team,start:'',knownFrom:todayIso(),status:f.status==='afastado'?'ativo':f.status,
+        role:f.role||'',care:active.length===1&&!!f.needsFollowUp,lastContact:f.lastFollowUp||''};
+      f.periods.push(period);
+      if (f.status==='afastado') f.leaves.push({id:uidNext(),team,periodId:period.id,start:f.joinedAt||todayIso(),until:f.awayUntil||'',legacy:true});
+    }
+    if(f.needsFollowUp && active.length!==1) f.legacyCare=true;
+    f.schema=8;
+    storeNext(f);
+  }
+}
+function changeTeams(id,desired,approved=false){
+  const u=personNext(id),f=rawFile(id);
+  if(!u) return false;
+  const before=servantCoordIds(u),after=[...new Set(desired)];
+  const added=after.filter(t=>!before.includes(t)),removed=before.filter(t=>!after.includes(t));
+  if([...added,...removed].some(t=>!canEditCoordination(t)||!getCoordinations().some(c=>c.id===t))) return false;
+  if(!canManage() && added.some(t=> !approved || !getAll('next_applications',[]).some(a=>a.userId===id&&a.dept===t&&a.status==='pending'))) return false;
+  if(!added.length&&!removed.length)return true;
+  for(const team of removed){
+    const p=openPeriod(f,team);
+    if(!p)continue;
+    p.end=todayIso();p.closedAt=Date.now();
+    for(const n of f.notices) if(n.periodId===p.id&&!n.decision)n.decision='encerrado';
+    for(const a of f.leaves) if(a.periodId===p.id&&!a.closed)a.closed=todayIso();
+    recordNext(f,'Saída de '+coordName(team),team);
+  }
+  for(const team of added){
+    const returning=f.periods.some(p=>p.team===team);
+    f.periods.push({id:uidNext(),team,start:todayIso(),knownFrom:todayIso(),role:'',status:'ativo',care:false});
+    recordNext(f,(returning?'Retorno a ':'Entrada em ')+coordName(team),team);
+  }
+  if(added.length && removed.length)recordNext(f,'Transferência de '+removed.map(coordName).join(', ')+' para '+added.map(coordName).join(', '),'','general');
+  for(const a of getAll('next_applications',[]).filter(a=>a.userId===id&&a.status==='pending'&&[...added,...removed].includes(a.dept)))
+    saveItem('next_applications',{...a,status:'resolved'});
+  f.schema=8;
+  storeNext(f);
+  saveItem('next_users',{id,hasServo:!!after.length,servoType:after});
+  if(id===currentUser.id){Object.assign(currentUser,{hasServo:!!after.length,servoType:after});authApi.updateSession({hasServo:!!after.length,servoType:after});setupPermissions();}
+  return true;
+}
+function liveLeave(a,date=todayIso()){
+  return a.start<=date && (!a.until||date<=a.until) && (!a.closed||date<a.closed);
+}
+function leaveFor(f,p,date=todayIso()){
+  return f.leaves.find(a=>liveLeave(a,date)&&(a.global||a.periodId===p?.id));
+}
+function stateNext(f,p){
+  return !p?'inativo':leaveFor(f,p)?'afastado':p.status;
+}
+function notifyNext(f,source,target,kind){
+  f.notices.push({id:uidNext(),source:source.id,team:target.team,periodId:target.id,kind,at:Date.now(),by:currentUser.name});
+}
+function beginLeave(f,team,until,reply=false){
+  const global=!team,p=openPeriod(f,team);
+  if((global?!canManage():!p||!canEditCoordination(team))||!until||until<todayIso())return false;
+  if(f.leaves.some(a=>liveLeave(a)&&(global?a.global:a.global||a.periodId===p.id)))return false;
+  const a={id:uidNext(),team,global,periodId:p?.id,start:todayIso(),until};
+  f.leaves.push(a);
+  recordNext(f,(global?'Afastamento geral':'Afastamento')+' até '+formatIsoDate(until),team,global?'common':'team');
+  if(!reply)for(const other of f.periods.filter(o=>!o.end&&o.team!==team)){
+    notifyNext(f,a,other,global?'info':'choice');
+  }
+  storeNext(f);return true;
+}
+function stopLeave(f,a){
+  if(!a || (a.global?!canManage():!canEditCoordination(a.team)))return;
+  a.closed=todayIso();
+  recordNext(f,a.global?'Fim do afastamento geral':'Retorno do afastamento',a.team,a.global?'common':'team');
+  storeNext(f);
+}
+function answerLeave(id,nid,answer){
+  const f=rawFile(id),n=f.notices.find(x=>x.id===nid);
+  if(!n||n.decision||!canEditCoordination(n.team)||openPeriod(f,n.team)?.id!==n.periodId)return;
+  const a=f.leaves.find(x=>x.id===n.source);
+  if(!a||!liveLeave(a)||!(a.global?['ciente']:['sim','nao']).includes(answer))return;
+  if(answer==='sim'&&!beginLeave(f,n.team,a.until,true))return;
+  n.decision=answer;n.answeredAt=Date.now();n.answeredBy=currentUser.id;
+  recordNext(f,answer==='sim'?'Afastamento aceito':answer==='nao'?'Afastamento não adotado':'Ciência do afastamento geral',n.team);
+  storeNext(f);renderNotices();renderServoFichas();
+}
+function renderNotices(){
+  const root=elNext('teamNotices');if(!root)return;
+  const rows=[];
+  for(const u of visibleServants()){
+    const f=rawFile(u.id);
+    for(const n of f.notices){
+      const a=f.leaves.find(x=>x.id===n.source);
+      if(!canEditCoordination(n.team)||n.decision||!a||!liveLeave(a)||openPeriod(f,n.team)?.id!==n.periodId)continue;
+      const covered=leaveFor(f,openPeriod(f,n.team));
+      if(covered&&!a.global)continue;
+      const button=(key,text)=>`<button type="button" class="ficha-chip" data-reply="${key}">${text}</button>`;
+      rows.push(`<article class="ficha-readonly" data-id="${escapeHtml(u.id)}" data-note="${n.id}">
+        <strong>${teamLabel(n.team)} · ${escapeHtml(u.name)}</strong>
+        ${a.global?'A liderança geral suspendeu as escalas em todas as equipes':teamLabel(a.team)+' comunicou um afastamento'} até ${formatIsoDate(a.until)}.
+        <div>${a.global?button('ciente','Estou ciente'):button('sim','Afastar também')+button('nao','Manter na equipe')}</div></article>`);
+    }
+  }
+  root.innerHTML=rows.length?`<h3>Avisos de afastamento</h3>${rows.join('')}`:'';
+  root.onclick=e=>{const b=e.target.closest('[data-reply]');if(b){const d=b.closest('article').dataset;answerLeave(d.id,d.note,b.dataset.reply);}};
+  const badge=elNext('noticeCount');if(badge)badge.textContent=rows.length?' ('+rows.length+')':'';
+}
+function getServoFile(id,team=''){
+  const f=rawFile(id),u=personNext(id)||{},vis=visibleCoordIds();
+  const list=f.periods.filter(p=>!p.end&&vis.includes(p.team)&&(!team||team===p.team));
+  const statuses=list.map(p=>stateNext(f,p));
+  const status=['ativo','integracao','afastado','inativo'].find(k=>statuses.includes(k))||'inativo';
+  return {...f,status,needsFollowUp:list.some(p=>p.care)||(!!f.legacyCare&&['geral','pastoral'].includes(getMinistryAccess().level)),
+    inCell:u.hasCell==null?'':u.hasCell?'sim':'nao',cellName:u.cellName||'',cellId:u.cellId||''};
+}
+function isServoSchedulable(id,team){
+  const f=rawFile(id),p=openPeriod(f,team);
+  return !!p && ['ativo','integracao'].includes(stateNext(f,p)) && !isServoBlocked(id);
+}
+function savePersonal(id,patch,own=false){
+  const user=personNext(id);
+  if(!user || !(own?id===currentUser.id:canManage()||canEditServo(user)))return;
+  // Foto nova (data URL): no modo real vai para o Supabase Storage, fora do cadastro.
+  if(!USE_MOCK_DB&&String(patch.photo||'').startsWith('data:')&&(own||canManage())){
+    const image=patch.photo;patch={...patch};delete patch.photo;
+    dbApi.uploadPhoto(id,image).then(url=>{
+      if(id===currentUser.id){currentUser.photo=url;authApi.updateSession({photo:url});applyProfile(getProfileFromStorage());}
+      renderServoFichas();toast('Foto atualizada.','success');
+    }).catch(e=>{console.error('[foto]',e);toast('Não foi possível enviar a foto. Tente outra imagem.','error');});
+  }
+  const allowed=own?['phone']:['phone','cellId','cellName','hasCell'];
+  if(own||canManage())allowed.push('name','photo','birthday','age','city','responsible','guardianPhone','guardianEmail');
+  const changes=Object.fromEntries(Object.entries(patch).filter(([k,v])=>allowed.includes(k)&&user[k]!==v));
+  if(!Object.keys(changes).length)return;
+  const f=rawFile(id);
+  if(['guardianPhone','responsible','guardianEmail'].some(k=>k in changes && (user[k]||'')!==changes[k])){
+    changes.guardianId=null;changes.guardianState=(changes.responsible??user.responsible)?'pending':'';
+    recordNext(f,'Indicação de responsável atualizada','','general');
+  }
+  if('cellId' in changes||'hasCell' in changes)recordNext(f,'Célula • '+(user.cellName||'sem vínculo')+' → '+(changes.cellName??user.cellName??'sem vínculo'),'','common');
+  const fields=Object.keys(changes).map(k=>({photo:'foto',phone:'telefone',birthday:'aniversário',age:'idade',name:'nome',city:'cidade',responsible:'responsável',guardianPhone:'telefone do responsável',guardianEmail:'e-mail do responsável'})[k]).filter(Boolean).join(', ');if(fields)recordNext(f,'Cadastro atualizado • '+fields,'','common');
+  f.schema=8;storeNext(f);
+  saveItem('next_users',{id,...changes});
+  localStorage.removeItem('nextYouthProfile:'+id);
+  if(id===currentUser.id){Object.assign(currentUser,changes);authApi.updateSession(changes);}
+}
+function renderGuardians(){
+  const root=elNext('guardianRequests');if(!root||!canManage())return;
+  const users=getUsers(),parents=users.filter(u=>u.role==='responsavel');
+  const pending=users.filter(u=>u.guardianState==='pending');
+  root.innerHTML='<h3>Confirmação de responsáveis</h3>'+(pending.map(u=>`<article class="ficha-readonly" data-child="${escapeHtml(u.id)}"><strong>${escapeHtml(u.name)}</strong>
+    ${escapeHtml([u.responsible,u.guardianPhone,u.guardianEmail].filter(Boolean).join(' · '))}
+    <label class="ficha-field">Conta confirmada pela liderança<select><option value="">Selecione após conferir os dados</option>${parents.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name+' · '+p.email)}</option>`).join('')}</select></label>
+    <div><button class="ficha-chip" type="button" data-action="confirm">Confirmar vínculo</button><button class="ficha-chip" type="button" data-action="reject">Recusar</button></div></article>`).join('')||'<p class="safety-note">Nenhum vínculo pendente.</p>');
+  root.onclick=e=>{
+    const btn=e.target.closest('[data-action]');if(!btn||!canManage())return;
+    const card=btn.closest('article'),id=card.dataset.child,parent=card.querySelector('select').value,ok=btn.dataset.action==='confirm';
+    if(ok&&personNext(parent)?.role!=='responsavel')return toast('Escolha uma conta de responsável.','warn');
+    if(personNext(id)?.guardianState!=='pending')return;
+    saveItem('next_users',{id,guardianState:ok?'confirmed':'rejected',guardianId:ok?parent:null});
+    const f=rawFile(id);recordNext(f,ok?'Responsável confirmado':'Indicação de responsável recusada','','general');storeNext(f);
+    renderGuardians();
+  };
+}
+
+// Indicadores individuais. Cancelamentos não contam; a taxa considera só as escalas confirmadas.
+function getServoStats(userId,vis=visibleCoordIds(),range=null){
+  // range opcional { from, to } em AAAA-MM-DD: limita às escalas do período.
+  const scales = getAll('next_scales', []).filter(s => vis.includes(s.dept) &&
+    (!range || ((iso => iso && iso >= range.from && iso <= range.to)(scaleIso(s)))));
+  const ids = new Set(scales.map(s => s.id));
+  const att = getAll('next_attendance', []).filter(a => a.userId === userId && ids.has(a.scaleId) && attStatus(a) !== 'cancelado');
+  const served = att.filter(a => attStatus(a) === 'serviu').length;
+  const justified = att.filter(a => attStatus(a) === 'justificada').length;
+  const absences = att.length - served;
+  const rate = att.length ? Math.round((served / att.length) * 100) : null;
+  const assigned = scales.filter(s => s.assignments?.some(a => a.userId === userId)).length;
+  const occurrences = getOccurrences(userId).length;
+  return { served, absences, justified, unjustified: absences - justified, rate, assigned, occurrences };
+}
+
+function servoStatusBadge(status) {
+  const s = SERVO_STATUS[status] || SERVO_STATUS.ativo;
+  return `<span class="occurrence-badge" style="background:${s.bg};color:${s.color};border:1px solid ${s.color}33;">${escapeHtml(s.label)}</span>`;
+}
+
+function servoFollowUpBadge() {
+  return `<span class="occurrence-badge" style="background:rgba(251,191,36,0.16);color:#92400e;border:1px solid rgba(251,191,36,0.45);">🤝 Necessita de acompanhamento</span>`;
+}
+
+function servoAvatarHtml(user, size = 44) {
+  const base = `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;`;
+  if (user.photo) {
+    return `<img src="${escapeHtml(user.photo)}" alt="" style="${base}object-fit:cover;">`;
+  }
+  return `<span style="${base}display:grid;place-items:center;background:var(--blue);color:#fff;font-weight:900;font-size:${Math.round(size * 0.36)}px;">${escapeHtml(initials(user.name))}</span>`;
+}
+
+// Nomes de quem coordena cada coordenação do servo (para exibição)
+function servantCoordinatorsText(user) {
+  const users = getUsers();
+  return servantCoordIds(user).filter(id => visibleCoordIds().includes(id)).map(id => {
+    const c = getCoordinations().find(x => x.id === id);
+    const names = (c?.coordinatorIds || []).map(uid => users.find(u => u.id === uid)?.name).filter(Boolean);
+    return `${coordName(id)}: ${names.length ? names.join(' e ') : 'sem coordenador'}`;
+  });
+}
+
+// Injeta CSS da ficha uma única vez
+(function injectFichaStyles() {
+  if (document.getElementById('ficha-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'ficha-styles';
+  style.textContent = `
+    .ficha-card { display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+      padding:12px 14px; border:1px solid var(--line); border-radius:10px;
+      background:var(--surface); color:var(--ink); font-family:inherit; cursor:pointer; transition:border-color 150ms; }
+    .ficha-card:hover { border-color:var(--blue); }
+    .ficha-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line);
+      border-radius:99px; background:var(--surface); color:var(--ink); font-family:inherit; font-size:0.78rem; font-weight:700; cursor:pointer; }
+    .ficha-chip:hover { border-color:var(--blue); }
+    .ficha-field { display:grid; gap:6px; font-weight:700; font-size:0.84rem; }
+    .ficha-field input, .ficha-field select {
+      border:1.5px solid var(--line); border-radius:8px; padding:10px 12px; min-height:42px;
+      background:var(--surface); color:var(--ink); font-family:inherit; font-size:0.9rem; font-weight:500; width:100%; }
+    .ficha-field input:disabled, .ficha-field select:disabled, .ficha-field textarea:disabled { opacity:0.65; cursor:not-allowed; }
+    .ficha-overlay { position:fixed; inset:0; z-index:9000; background:rgba(8,12,24,0.6);
+      display:flex; align-items:flex-end; justify-content:center; padding:0; }
+    .ficha-modal { width:min(640px,100%); max-height:92vh; overflow-y:auto; background:var(--surface);
+      color:var(--ink); border-radius:16px 16px 0 0; padding:20px 18px 28px; }
+    @media (min-width:700px) {
+      .ficha-overlay { align-items:center; padding:20px; }
+      .ficha-modal { border-radius:16px; }
+    }
+    .ficha-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+    .ficha-grid .full { grid-column:1 / -1; }
+    @media (max-width:520px) { .ficha-grid { grid-template-columns:1fr; } }
+    .ficha-readonly { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--surface); display:grid; gap:6px; font-size:0.86rem; }
+    .ficha-readonly span { color:var(--muted); font-weight:700; }
+    .ficha-history-item { padding:8px 0; border-top:1px solid var(--line); font-size:0.82rem; }
+    .ficha-history-item small { display:block; color:var(--muted); margin-top:2px; }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ── Lista de fichas (aba "Fichas" da Área dos Servos) ──
+function renderServoFichas() {
+  const listEl = document.getElementById('fichasList');
+  const summaryEl = document.getElementById('fichasSummary');
+  if (!listEl) return;
+
+  const access = getMinistryAccess();
+  if (!access.level) {
+    listEl.innerHTML = `<p class="safety-note">Você não tem acesso às fichas.</p>`;
+    return;
+  }
+
+  const statusSel = document.getElementById('fichasFilterStatus');
+  const areaSel = document.getElementById('fichasFilterArea');
+  const searchEl = document.getElementById('fichasSearch');
+
+  // Liga os filtros uma única vez
+  if (statusSel && !statusSel._bound) {
+    statusSel._bound = true;
+    statusSel.innerHTML = `<option value="">Todos os status</option>` +
+      Object.entries(SERVO_STATUS).map(([k, v]) => `<option value="${k}">${escapeHtml(v.label)}</option>`).join('') +
+      `<option value="__followup">Necessita de acompanhamento</option>`;
+    [statusSel, areaSel].forEach(el => el.addEventListener('change', renderServoFichas));
+    searchEl?.addEventListener('input', renderServoFichas);
+    listEl.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-ficha-user]');
+      if (card) openServoFicha(card.dataset.fichaUser,areaSel?.value);
+    });
+  }
+
+  // Filtro de área sempre refeito (coordenações podem mudar)
+  if (areaSel) {
+    const current = areaSel.value;
+    const vis = visibleCoordIds(access);
+    areaSel.innerHTML = `<option value="">Todas as áreas</option>` +
+      getCoordinations().filter(c => vis.includes(c.id))
+        .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    if ([...areaSel.options].some(o => o.value === current)) areaSel.value = current;
+  }
+
+  const archive=elNext('archiveList');
+  const past=['geral','pastoral'].includes(access.level)?getUsers().filter(u=>!u.hasServo&&rawFile(u.id).periods.length):[];
+  archive.innerHTML=past.length?`<details><summary>Fichas arquivadas (${past.length})</summary>${past.map(u=>nBtn(escapeHtml(u.name),`data-archive="${escapeHtml(u.id)}"`)).join(' ')}</details>`:'';
+  archive.onclick=e=>{if(e.target.dataset.archive)openServoFicha(e.target.dataset.archive);};
+  const servants = visibleServants(access).filter(u=>!areaSel?.value||servantCoordIds(u).includes(areaSel.value));
+  const files = Object.fromEntries(servants.map(u => [u.id, getServoFile(u.id,areaSel?.value||'')]));
+  const reportedNow = reportKeySet(currentMonthKey());
+  const vis = visibleCoordIds(access);
+
+  // Resumo
+  if (summaryEl) {
+    const count = (fn) => servants.filter(u => fn(files[u.id])).length;
+    const chip = (num, label, color) => `
+      <div class="servo-stat-card">
+        <div class="stat-num" style="color:${color};">${num}</div>
+        <div class="stat-label">${label}</div>
+      </div>`;
+    summaryEl.innerHTML =
+      chip(servants.length, 'Cadastrados', 'var(--blue)') +
+      chip(count(f => f.status === 'ativo'), 'Ativos', '#10b981') +
+      chip(count(f => f.needsFollowUp), 'Acompanhar', '#b45309') +
+      chip(count(f => f.inCell === 'nao'), 'Sem célula', '#dc2626');
+  }
+
+  // Filtros
+  const fStatus = statusSel?.value || '';
+  const fArea = areaSel?.value || '';
+  const term = (searchEl?.value || '').trim().toLowerCase();
+
+  const filtered = servants.filter(u => {
+    const f = files[u.id];
+    if (fStatus === '__followup' && !f.needsFollowUp) return false;
+    if (fStatus && fStatus !== '__followup' && f.status !== fStatus) return false;
+    if (fArea && !servantCoordIds(u).includes(fArea)) return false;
+    if (term && !String(u.name || '').toLowerCase().includes(term)) return false;
+    return true;
+  });
+
+  listEl.innerHTML = filtered.map(u => {
+    const f = files[u.id];
+    const stats = getServoStats(u.id);
+    const cellLabel = f.inCell === 'sim' ? `Célula: ${escapeHtml(f.cellName || 'Sim')}`
+                    : f.inCell === 'nao' ? 'Sem célula' : 'Célula não informada';
+    const pending = f.status !== 'inativo' &&
+      servantCoordIds(u).some(cid => vis.includes(cid)&&(!fArea||fArea===cid)&&openPeriod(f,cid)?.status!=='inativo' && !isReported(reportedNow, u.id, cid));
+    return `
+      <button type="button" class="ficha-card" data-ficha-user="${escapeHtml(u.id)}">
+        ${servoAvatarHtml(u)}
+        <span style="flex:1;min-width:0;display:grid;gap:4px;">
+          <strong style="font-size:0.95rem;">${escapeHtml(u.name)}</strong>
+          <span style="font-size:0.76rem;color:var(--blue);font-weight:700;">${escapeHtml(formatServoType(u.servoType))}</span>
+          <span style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${servoStatusBadge(f.status)}
+            ${f.needsFollowUp ? servoFollowUpBadge() : ''}
+            ${pending ? '<span class="occurrence-badge" style="background:rgba(107,114,128,0.12);color:var(--muted);border:1px solid var(--line);">📝 Relatório pendente</span>' : ''}
+          </span>
+          <span style="font-size:0.76rem;color:var(--muted);">${cellLabel}${stats.rate !== null ? ` · Presença ${stats.rate}%` : ''}</span>
+        </span>
+        <span aria-hidden="true" style="color:var(--muted);font-size:1.2rem;">›</span>
+      </button>`;
+  }).join('') || `<p class="safety-note">Nenhum servo encontrado com esses filtros.</p>`;
+}
+
+// ── Ficha individual (modal) ──
+function nInput(label,key,val='',type='text',attrs=''){
+ return `<label class="ficha-field">${label}<input name="${key}" type="${type}" value="${escapeHtml(val)}" ${attrs}></label>`;
+}
+function nBtn(label,attrs=''){return `<button type="button" class="ficha-chip" ${attrs}>${label}</button>`;}
+function nBox(id,title,html){
+ elNext(id)?.remove();
+ const box=document.createElement('div');box.className='ficha-overlay';box.id=id;
+ box.innerHTML=`<section class="ficha-modal nx-stack" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 style="font-size:1.2rem">${escapeHtml(title)}</h2>${nBtn('Fechar','data-close')}</header>${html}</section>`;
+ document.body.appendChild(box);
+ const close=()=>box.remove();
+ box.querySelector('[data-close]').onclick=close;
+ box.onclick=e=>{if(e.target===box)close();};
+ box.onkeydown=e=>{if(e.key==='Escape')close();};
+ box.querySelector('[data-close]').focus();
+ return box;
+}
+function nextCell(u){
+ const cell=(window.NEXT_CELLS||[]).find(c=>c.id===u.cellId);
+ return cell?[cell.name,cell.leaders.join(' e ')].join(' · '):u.cellName||(u.hasCell?'Participa · célula a confirmar':u.hasCell===false?'Sem célula':'Não informada');
+}
+function myMinistry(){
+ const u=personNext(currentUser.id),root=elNext('stab-meu-ministerio');
+ if(!u||!hasTeam(u)||!root)return;
+ const f=rawFile(u.id),events=scaleEvents();
+ const assignments=getAll('next_scales',[]).filter(s=>servantCoordIds(u).includes(s.dept)&&s.assignments.some(a=>a.userId===u.id));
+ root.innerHTML=`<div class="nx-stack">
+ <article class="ficha-readonly">${servoAvatarHtml(u,64)}<strong>${escapeHtml(u.name)}</strong>
+ ${escapeHtml([u.phone,formatIsoDate(u.birthday),u.city].filter(Boolean).join(' · '))}
+ <span>Célula · ${escapeHtml(nextCell(u))}</span>
+ Entrada no NEXT · ${formatIsoDate(f.joinedAt)}
+ ${isServoBlocked(u.id)?'Bloqueio de escala até '+new Date(isServoBlocked(u.id).until).toLocaleDateString('pt-BR'):''}</article>
+ ${f.periods.filter(p=>!p.end).map(p=>{
+ const stats=getServoStats(u.id,[p.team]);
+ const coord=getCoordinations().find(c=>c.id===p.team);
+ const names=(coord?.coordinatorIds||[]).map(id=>personNext(id)?.name).filter(Boolean);
+ return `<article class="ficha-readonly"><strong>${teamLabel(p.team)} · ${escapeHtml(p.role||'Função a definir')}</strong>
+ <span>${servoStatusBadge(stateNext(f,p))} Desde ${formatIsoDate(p.start)}</span>
+ Coordenação · ${escapeHtml(names.join(' e ')||'A definir')}
+ <div>${stats.assigned} escala(s) · ${stats.served} presença(s) · ${stats.absences} falta(s) · ${stats.rate==null?'Sem chamadas':stats.rate+'% de presença'}</div></article>`;
+ }).join('')}
+ <h3>Próximas escalas</h3>${assignments.map(s=>({s,ev:events.find(e=>e.id===s.eventId)})).filter(({ev})=>ev&&parseEventDate(ev)>=new Date().setHours(0,0,0,0)).sort((a,b)=>parseEventDate(a.ev)-parseEventDate(b.ev)).map(({s,ev})=>`<article class="ficha-readonly">${escapeHtml(ev.title)} · ${ev.date} ${escapeHtml(ev.month)} · ${escapeHtml(ev.time)}<strong>${teamLabel(s.dept)} · ${escapeHtml(s.assignments.find(a=>a.userId===u.id).functionName)}</strong></article>`).join('')||'Nenhuma escala futura.'}</div>`;
+}
+function openServoFicha(id,requested){
+ if(!mayReadFile(id))return;
+ const u=personNext(id);if(!u)return;
+ const f=rawFile(id),access=getMinistryAccess(),general=canManage(),vis=visibleCoordIds(access);
+ const all=general||access.level==='pastoral';
+ const live=f.periods.filter(p=>!p.end),own=live.filter(p=>vis.includes(p.team));
+ const p=own.find(x=>x.team===requested)||own[0],team=p?.team;
+ const edit=!!p&&canEditCoordination(team),canPersonal=edit||general;
+ const cells=window.NEXT_CELLS||[];
+ const rep=getAll(SERVO_REPORTS_COLLECTION,[]).filter(r=>r.userId===id).sort((a,b)=>b.month.localeCompare(a.month));
+ const automatic=f.leaves.filter(a=>!a.closed&&a.until&&a.until<todayIso()).map(a=>{
+    const d=new Date(a.until+'T00:00:00');d.setDate(d.getDate()+1);
+    return {at:d.getTime(),by:'Sistema',text:a.global?'Fim do afastamento geral':'Retorno do afastamento',coordinationId:a.team,scope:a.global?'common':'team'};
+ });
+ const history=[...f.history,...automatic].sort((a,b)=>a.at-b.at).filter(h=>all||h.scope==='common'||(h.coordinationId&&own.some(t=>t.team===h.coordinationId)));
+ const periods=f.periods.filter(t=>all||own.some(o=>o.team===t.team));
+ const away=f.leaves.find(a=>a.global&&liveLeave(a));
+ const local=f.leaves.find(a=>!a.global&&p&&a.periodId===p.id&&liveLeave(a));
+ const stats=getServoStats(id,all?vis:own.map(o=>o.team));
+ const card=(num,label)=>`<div class="servo-stat-card"><div class="stat-num">${num}</div><div class="stat-label">${label}</div></div>`;
+ const status=`<div class="ficha-readonly"><strong>${escapeHtml(live.map(t=>coordName(t.team)).join(' · ')||'Ficha arquivada')}</strong>
+ <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${card(stats.served,'Vezes que serviu')}${card(stats.absences,'Ausências em escala')}${card(stats.rate==null?'—':stats.rate+'%','Presença em escala')}</div>
+ <small>${stats.assigned} escala(s) atribuída(s)${stats.rate==null?' · sem chamadas registradas':''}</small>
+ ${isServoBlocked(id)?'<strong>Bloqueio em todas as equipes até '+new Date(isServoBlocked(id).until).toLocaleDateString('pt-BR')+'</strong>':''}
+ ${away?'<strong>Afastamento geral até '+formatIsoDate(away.until)+'</strong>':''}
+ ${all&&f.legacyCare?'<strong>Sinalização anterior sem equipe definida</strong>':''}</div>`;
+ const guardian=u.guardianState==='confirmed'?personNext(u.guardianId):null;
+ const common=`<article class="ficha-readonly">${servoAvatarHtml(u,60)}
+ <div>${escapeHtml(u.phone||'Telefone não informado')} · ${formatIsoDate(u.birthday)} · ${escapeHtml(u.age||'—')} anos</div>
+ <div>Responsável · ${escapeHtml(guardian?.name||u.responsible||'—')} · ${escapeHtml(guardian?.phone||u.guardianPhone||'—')} ${u.guardianState==='pending'?'(a confirmar)':''}</div>
+ <div>Célula · ${escapeHtml(nextCell(u))}</div>
+ Entrada no NEXT · ${formatIsoDate(f.joinedAt)}</article>`;
+ const profile=canPersonal?`<details><summary>Editar cadastro compartilhado</summary>
+ <form id="nxProfile" class="ficha-grid">
+ ${general?nInput('Nome','name',u.name,'text','required')+nInput('Nascimento','birthday',u.birthday,'date','max="'+todayIso()+'"')+
+ nInput('Cidade','city',u.city)+nInput('Responsável','responsible',u.responsible)+nInput('Telefone do responsável','guardianPhone',u.guardianPhone,'tel')+nInput('E-mail do responsável','guardianEmail',u.guardianEmail,'email')+
+ nInput('Entrada no NEXT','joinedAt',f.joinedAt,'date','max="'+todayIso()+'"')+nInput('Atualizar foto','photo','','file','accept="image/*"'):''}
+ ${nInput('Telefone','phone',u.phone,'tel')}
+ <label class="ficha-field">Célula<select name="cell"><option value="">Manter como está</option><option value="-">Sem célula</option>${cells.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}</select></label>
+ <button class="primary-button full">Salvar cadastro</button></form></details>`:'';
+ const control=p?`<article class="ficha-readonly"><strong>${teamLabel(team)} · ${servoStatusBadge(stateNext(f,p))}</strong>
+ <div>Função · ${escapeHtml(p.role||'A definir')} · Ingresso · ${formatIsoDate(p.start)}</div>
+ <div>Último contato · ${formatIsoDate(p.lastContact)} ${p.care?servoFollowUpBadge():''}</div>
+ ${local?'Afastamento da equipe até '+formatIsoDate(local.until):''}
+ ${edit?`<form id="nxTeam" class="ficha-grid">
+ ${nInput('Função','role',p.role,'text','maxlength="80"')}
+ ${nInput('Ingresso na equipe','start',p.start,'date','max="'+todayIso()+'"'+(p.start?' required':''))}
+ <label class="ficha-field">Status da equipe<select name="status">${Object.entries(SERVO_STATUS).filter(([k])=>k!=='afastado').map(([k,v])=>`<option value="${k}" ${k===p.status?'selected':''}>${v.label}</option>`).join('')}</select></label>
+ <label><input type="checkbox" name="care" ${p.care?'checked':''}> Acompanhamento reservado</label>
+ <button class="primary-button full">Salvar vínculo</button></form>
+ ${local?nBtn('Encerrar afastamento da equipe','id="endLocal"'):!away?leaveFormNext('localLeave','Afastar nesta equipe e avisar as demais'):''}
+ ${nBtn('Encerrar vínculo com esta equipe','id="exitTeam"')}`:''}</article>`:'';
+ const box=nBox('fichaOverlay',u.name,status+common+profile+
+ (own.length?`<h3>Vínculos ministeriais</h3><div>${own.map(o=>nBtn(teamLabel(o.team),`data-pick="${escapeHtml(o.team)}" aria-pressed="${o===p}"`)).join(' ')}</div>`:'')+control+
+ (general&&live.length?(away?nBtn('Encerrar afastamento geral','id="endGeneral"'):leaveFormNext('generalLeave','Afastar de todas as equipes')):'')+
+ (general?`<div>${getCoordinations().filter(c=>!live.some(l=>l.team===c.id)).map(c=>nBtn('+ Incluir em '+teamLabel(c.id),`data-join="${escapeHtml(c.id)}"`)).join(' ')}</div>`:'')+
+ `<h3>Relatórios mensais</h3>
+ ${own.filter(t=>t.status!=='inativo').map(t=>nBtn(teamLabel(t.team)+' · '+(getServoReport(id,currentMonthKey(),t.team)?'Ver mês atual':'Preencher mês atual'),`data-report="${escapeHtml(t.team)}" data-month="${currentMonthKey()}"`)).join('')}
+ ${rep.filter(r=>all||r.coordinationId&&!archivedTeam(r.coordinationId)).map(r=>{
+ const mayOpen=all||own.some(t=>t.team===r.coordinationId);
+ const label=formatMonthKey(r.month)+' · '+(r.coordinationId?teamLabel(r.coordinationId):'Legado');
+ return mayOpen?nBtn(label,`data-report="${escapeHtml(r.coordinationId||'')}" data-month="${escapeHtml(r.month)}"`):
+ `<div class="ficha-readonly"><strong>${label} · Resumo</strong>${reportOverview(r)}</div>`;
+ }).join('')}
+ <h3>Períodos de participação</h3>${periods.slice().reverse().map(o=>`<div class="ficha-history-item">${teamLabel(o.team)} · ${formatIsoDate(o.start)} até ${o.end?formatIsoDate(o.end):'hoje'} · ${escapeHtml(o.role||'Função não informada')}</div>`).join('')}
+ <details><summary>Linha do tempo</summary>${history.slice().reverse().map(h=>`<div class="ficha-history-item">${h.coordinationId?teamLabel(h.coordinationId)+' · ':''}${escapeHtml(h.text)}<small>${new Date(h.at).toLocaleString('pt-BR')} · ${escapeHtml(h.by)}</small></div>`).join('')||'Sem alterações.'}</details>`);
+ const refresh=()=>{box.remove();renderServoFichas();renderNotices();renderServoReports();renderServoOptions();if(mayReadFile(id))openServoFicha(id,team);};
+ box.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>openServoFicha(id,b.dataset.pick));
+ box.querySelectorAll('[data-report]').forEach(b=>b.onclick=()=>openServoReport(id,b.dataset.month,b.dataset.report));
+ box.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>{if(changeTeams(id,[...servantCoordIds(personNext(id)),b.dataset.join]))refresh();});
+ const bind=(key,fn)=>{const b=box.querySelector('#'+key);if(b)b.onclick=fn;};
+ bind('exitTeam',()=>{if(confirm('Encerrar o vínculo com '+coordName(team)+' e preservar o histórico?')){changeTeams(id,servantCoordIds(personNext(id)).filter(t=>t!==team));refresh();}});
+ for(const [key,global] of [['generalLeave',true],['localLeave',false]]){
+  const form=box.querySelector('#'+key);
+  if(form)form.onsubmit=e=>{e.preventDefault();if(beginLeave(rawFile(id),global?'':team,form.elements.until.value))refresh();};
+ }
+ for(const [key,a] of [['endLocal',local],['endGeneral',away]])bind(key,()=>{const fresh=rawFile(id);stopLeave(fresh,fresh.leaves.find(l=>l.id===a.id));refresh();});
+ const fm=box.querySelector('#nxTeam');
+ if(fm)fm.onsubmit=e=>{
+  e.preventDefault();if(!canEditCoordination(team))return;
+  const fresh=rawFile(id),period=openPeriod(fresh,team);if(period?.id!==p.id)return;
+  const v=Object.fromEntries(new FormData(fm));v.care=!!v.care;
+  const previous=fresh.periods.filter(o=>o.team===team&&o.end);
+  if(v.start&&previous.some(o=>o.end>v.start))return alert('O ingresso deve ser posterior ao período anterior.');
+  for(const [k,label] of Object.entries({role:'Função',status:'Status',start:'Ingresso',care:'Acompanhamento reservado'})){
+   if((period[k]??'')===v[k])continue;
+   const display=x=>k==='start'?formatIsoDate(x):k==='status'?SERVO_STATUS[x]?.label:k==='care'?(x?'Sim':'Não'):x||'—';
+   recordNext(fresh,label+' • '+display(period[k])+' → '+display(v[k]),team);
+   period[k]=v[k];
+  }
+  storeNext(fresh);refresh();
+ };
+ const form=box.querySelector('#nxProfile');
+ if(form)form.onsubmit=async e=>{
+   e.preventDefault();const v=Object.fromEntries(new FormData(form));
+   const cell=cells.find(c=>c.id===v.cell);
+   if(v.cell)Object.assign(v,{cellId:cell?.id||'',cellName:cell?.name||'',hasCell:!!cell});
+   delete v.cell;
+   if(general){
+    if(!canManage())return;
+    const photo=v.photo;delete v.photo;
+    if(photo?.size){
+     if(photo.size>1500000)return alert('Use uma foto de até 1,5 MB.');
+     v.photo=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(photo);});
+    }
+    if(v.birthday){v.age=ageNext(v.birthday);if(v.age<13)return alert('Confira a data de nascimento.');}
+    const fresh=rawFile(id);
+    if(v.joinedAt!==fresh.joinedAt){fresh.joinedAt=v.joinedAt;recordNext(fresh,'Entrada no NEXT • '+formatIsoDate(v.joinedAt),'','common');storeNext(fresh);}
+   }
+   savePersonal(id,v);refresh();
+ };
+}
+function leaveFormNext(id,label){
+ return `<form id="${id}" class="ficha-readonly">${nInput('Afastar até','until','','date','min="'+todayIso()+'" required')}<button class="ghost-button">${label}</button></form>`;
+}
+
+const SERVO_REPORTS_COLLECTION = 'next_servo_reports';
+
+function currentMonthKey() { return todayIso().slice(0, 7); }
+
+function formatMonthKey(key) {
+  const [y, m] = String(key).split('-').map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+// Lista de meses (do atual para trás) no formato YYYY-MM
+function monthOptions(count = 12) {
+  const now = new Date();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
+// O relatório exige uma correspondência exata de pessoa, mês e equipe.
+function getServoReport(userId, month, coordId) {
+  return getAll(SERVO_REPORTS_COLLECTION, []).find(r =>
+    r.userId === userId && r.month === month && (r.coordinationId||'') === coordId) || null;
+}
+
+function reportKeySet(month) {
+  const set = new Set();
+  getAll(SERVO_REPORTS_COLLECTION, []).forEach(r => {
+    if (r.month === month && r.coordinationId) set.add(`${r.userId}|${r.coordinationId}`);
+  });
+  return set;
+}
+
+function isReported(set, userId, coordId) {
+  return set.has(`${userId}|${coordId}`);
+}
+
+function reportStateFor(userId, month, coordId, set) {
+  const keys = set || reportKeySet(month);
+  if (isReported(keys, userId, coordId)) return 'done';
+  return month < currentMonthKey() ? 'late' : 'pending';
+}
+
+// Pares (servo × coordenação) que precisam de relatório e que a pessoa pode ver
+
+function reportStateBadge(state) {
+  const map = {
+    done:    { label: '✓ Realizado', color: '#059669', bg: 'rgba(16,185,129,0.12)' },
+    pending: { label: 'Pendente',    color: '#b45309', bg: 'rgba(251,191,36,0.18)' },
+    late:    { label: 'Em atraso',   color: '#dc2626', bg: 'rgba(220,38,38,0.12)' },
+  };
+  const s = map[state] || map.pending;
+  return `<span class="occurrence-badge" style="background:${s.bg};color:${s.color};border:1px solid ${s.color}33;">${s.label}</span>`;
+}
+
+// ── Aba "Relatórios": visão geral e pendências ──
+// Agrupa por ID, nunca pelo nome. Os filtros selecionam pessoas, preservando a visão dos demais vínculos.
+function renderPeopleSummary(rows, month, access) {
+  const root = document.getElementById('relPeople');
+  if (!root) return;
+  root.innerHTML = '';
+  const list = document.getElementById('relList');
+  const consolidated = access.level === 'geral' || access.level === 'pastoral';
+  list.hidden = consolidated;
+  list.style.display = consolidated ? 'none' : 'grid';
+  if (!consolidated) return;
+  const users = new Map(rows.map(p => [p.user.id, p.user]));
+  const keys = reportKeySet(month);
+  const visible = visibleCoordIds(access);
+  const periodRows=reportPairs(access,month);
+  root.innerHTML = `<h3 style="margin:0 0 8px">Por pessoa · ${users.size}</h3>
+    <p style="color:var(--muted);font-size:.85rem;margin:0 0 12px">Os filtros selecionam pessoas. Cada ficha mostra todas as equipes do mês. Selecione uma equipe para abrir o relatório.${access.level === 'pastoral' ? ' Acesso de consulta.' : ''}</p>` +
+    ([...users.values()].map(user => {
+      const teams=periodRows.filter(x=>x.user.id===user.id).map(x=>x.coordId);
+      const done = teams.filter(id => isReported(keys,user.id,id)).length;
+      return `<article class="ficha-readonly" style="margin:0 0 10px">
+        <button type="button" data-person="${escapeHtml(user.id)}" style="background:none;border:0;color:var(--ink);font-weight:700;text-align:left;padding:4px 0;cursor:pointer">${escapeHtml(user.name)} · ${done}/${teams.length} · Ver ficha</button>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${teams.map(id => {
+          const state = reportStateFor(user.id,month,id,keys);
+          return `<button class="ficha-chip" type="button" data-person="${escapeHtml(user.id)}" data-team="${escapeHtml(id)}">${escapeHtml(coordName(id))} ${reportStateBadge(state)}</button>`;
+        }).join('')}</div></article>`;
+    }).join('') || '<p class="safety-note">Nenhuma pessoa com esses filtros.</p>');
+  root.onclick = e => {
+    const btn = e.target.closest('[data-person]');
+    if (!btn) return;
+    if (btn.dataset.team) openServoReport(btn.dataset.person,month,btn.dataset.team);
+    else openServoFicha(btn.dataset.person);
+  };
+}
+
+function renderServoReports() {
+  const listEl = document.getElementById('relList');
+  if (!listEl) return;
+
+  const access = getMinistryAccess();
+  if (!access.level) {
+    listEl.innerHTML = `<p class="safety-note">Você não tem acesso aos relatórios.</p>`;
+    return;
+  }
+
+  const monthSel = document.getElementById('relMonth');
+  const areaSel = document.getElementById('relArea');
+  const filterSel = document.getElementById('relFilter');
+
+  if (monthSel) {
+    const previousMonth=monthSel.value;
+    const earliest=getAll(SERVO_FILES_COLLECTION,[]).flatMap(f=>(f.periods||[]).map(p=>p.start||p.knownFrom)).sort()[0]||todayIso();
+    const months=[...new Set([...monthOptions(Math.max(12,1+12*(+todayIso().slice(0,4)-Number(earliest.slice(0,4)))+Number(todayIso().slice(5,7))-Number(earliest.slice(5,7)))),...getAll(SERVO_REPORTS_COLLECTION,[]).map(r=>r.month).filter(m=>/^\d{4}-\d{2}$/.test(m))])].sort().reverse();
+    monthSel.innerHTML = months.map(m => `<option value="${m}">${escapeHtml(formatMonthKey(m))}</option>`).join('');
+    if(previousMonth&&months.includes(previousMonth))monthSel.value=previousMonth;
+  }
+  if(monthSel&&!monthSel._bound){
+    monthSel._bound=true;
+    [monthSel, areaSel, filterSel].forEach(el => el.addEventListener('change', renderServoReports));
+    listEl.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-report-user]');
+      if (card) openServoReport(card.dataset.reportUser, monthSel.value, card.dataset.reportCoord);
+    });
+  }
+
+  // Filtro de área sempre refeito (coordenações podem mudar)
+  const vis = visibleCoordIds(access);
+  const coords = getCoordinations().filter(c => vis.includes(c.id));
+  {
+    const current = areaSel.value;
+    areaSel.innerHTML = `<option value="">Todas as áreas</option>` +
+      coords.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    if ([...areaSel.options].some(o => o.value === current)) areaSel.value = current;
+  }
+
+  const month = monthSel.value || currentMonthKey();
+  const area = areaSel.value;
+  const filter = filterSel.value;
+  const keys = reportKeySet(month);
+  const pairs = reportPairs(access,month).map(p => ({ ...p, done: isReported(keys, p.user.id, p.coordId) }));
+
+  // Resumo geral (considera todas as áreas visíveis)
+  const doneCount = pairs.filter(p => p.done).length;
+  const pendingCount = pairs.length - doneCount;
+  const pct = pairs.length ? Math.round((doneCount / pairs.length) * 100) : 0;
+  const summaryEl = document.getElementById('relSummary');
+  if (summaryEl) {
+    const chip = (num, label, color) => `
+      <div class="servo-stat-card"><div class="stat-num" style="color:${color};">${num}</div><div class="stat-label">${label}</div></div>`;
+    summaryEl.innerHTML =
+      chip(pairs.length, 'Esperados', 'var(--blue)') +
+      chip(doneCount, 'Realizados', '#10b981') +
+      chip(pendingCount, 'Pendentes', pendingCount ? '#dc2626' : '#10b981') +
+      chip(pct + '%', 'Concluído', pct === 100 ? '#10b981' : '#b45309');
+  }
+
+  // Acompanhamento por coordenação
+  const byAreaEl = document.getElementById('relByArea');
+  if (byAreaEl) {
+    byAreaEl.innerHTML = coords.map(c => {
+      const group = pairs.filter(p => p.coordId === c.id);
+      const done = group.filter(p => p.done).length;
+      const missing = group.length - done;
+      const p = group.length ? Math.round((done / group.length) * 100) : 0;
+      const color = p >= 80 ? '#10b981' : p >= 50 ? '#f59e0b' : '#dc2626';
+      return `
+        <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:0.9rem;">${escapeHtml(c.name)}</strong>
+            <span style="font-size:0.8rem;font-weight:800;color:${color};">${group.length ? p + '%' : '—'}</span>
+          </div>
+          <div style="height:6px;background:var(--line);border-radius:99px;overflow:hidden;">
+            <div style="height:100%;width:${p}%;background:${color};border-radius:99px;"></div>
+          </div>
+          <span style="display:block;margin-top:6px;font-size:0.76rem;color:var(--muted);font-weight:700;">
+            ${group.length ? `${done} de ${group.length} realizados · ${missing} pendente(s)` : 'Nenhum servo nesta área'}
+          </span>
+        </div>`;
+    }).join('');
+  }
+
+  // Lista filtrada
+  const rows = pairs.filter(p => {
+    if (area && p.coordId !== area) return false;
+    if (filter === 'pendentes' && p.done) return false;
+    if (filter === 'realizados' && !p.done) return false;
+    return true;
+  }).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) ||
+    String(a.user.name).localeCompare(String(b.user.name), 'pt-BR'));
+
+  const reports = getAll(SERVO_REPORTS_COLLECTION, []);
+  renderPeopleSummary(rows, month, access);
+  const consultNote = access.level === 'pastoral'
+    ? `<p class="safety-note" style="margin:0 0 4px;">👁️ Modo consulta: você pode ler os relatórios, mas não preenchê-los.</p>` : '';
+
+  listEl.innerHTML = consultNote + (rows.map(p => {
+    const state = p.done ? 'done' : (month < currentMonthKey() ? 'late' : 'pending');
+    const rep = p.done ? reports.find(r => r.userId === p.user.id && r.month === month && r.coordinationId === p.coordId) : null;
+    return `
+      <button type="button" class="ficha-card" data-report-user="${escapeHtml(p.user.id)}" data-report-coord="${escapeHtml(p.coordId)}">
+        ${servoAvatarHtml(p.user, 40)}
+        <span style="flex:1;min-width:0;display:grid;gap:3px;">
+          <strong style="font-size:0.92rem;">${escapeHtml(p.user.name)}</strong>
+          <span style="font-size:0.76rem;color:var(--blue);font-weight:700;">${escapeHtml(coordName(p.coordId))}</span>
+          ${rep ? `<span style="font-size:0.74rem;color:var(--muted);">Atualizado em ${new Date(rep.updatedAt || rep.createdAt || Date.now()).toLocaleDateString('pt-BR')} por ${escapeHtml(rep.updatedBy || '—')}${rep.apoioLideranca === 'sim' ? ' · 🤝 Pede apoio da liderança' : ''}</span>` : ''}
+        </span>
+        ${reportStateBadge(state)}
+      </button>`;
+  }).join('') || `<p class="safety-note">Nenhum servo encontrado com esses filtros.</p>`);
+}
+
+// ── Formulário do relatório mensal (modal) ──
+function reportPairs(access=getMinistryAccess(),month=currentMonthKey()){
+ const vis=visibleCoordIds(access),pairs=new Map();
+ const users=getUsers(),all=access.level==='geral'||access.level==='pastoral';
+ const add=(user,coordId)=>pairs.set(user.id+'|'+coordId,{user,coordId});
+ for(const user of users){
+  const f=rawFile(user.id);
+  for(const p of f.periods){
+   if(!vis.includes(p.team)||(!all&&!openPeriod(f,p.team)))continue;
+   const start=(p.start||p.knownFrom).slice(0,7);
+   if(start>month || (p.end&&p.end.slice(0,7)<=month) || (p.status==='inativo'&&!p.end))continue;
+   add(user,p.team);
+  }
+ }
+ for(const r of getAll(SERVO_REPORTS_COLLECTION,[])){
+  if(r.month!==month||!vis.includes(r.coordinationId))continue;
+  const u=users.find(u=>u.id===r.userId);
+  if(u&&(all||servantCoordIds(u).includes(r.coordinationId)))add(u,r.coordinationId);
+ }
+ return [...pairs.values()];
+}
+function monthWindow(m,now=todayIso()){
+ const [y,k]=m.split('-').map(Number);
+ return m<=now.slice(0,7)&&now<=isoLocal(new Date(y,k,5));
+}
+function reportRights(id,m,t){
+ const a=getMinistryAccess(),f=rawFile(id),p=openPeriod(f,t);
+ const all=['geral','pastoral'].includes(a.level);
+ const r=getServoReport(id,m,t);
+ const eligible=reportPairs(a,m).some(x=>x.user.id===id&&x.coordId===t);
+ const read=!!(all&&r || eligible&&(all||p&&canEditCoordination(t,a)));
+ const edit=read&&!!t&&!archivedTeam(t)&&m<=currentMonthKey()&&(a.level==='geral'||(a.level==='coordenacao'&&p&&monthWindow(m)&&canEditCoordination(t,a)));
+ const date=m===currentMonthKey()?todayIso():isoLocal(new Date(+m.slice(0,4),+m.slice(5),0));
+ const period=f.periods.find(o=>o.team===t&&(o.start||o.knownFrom)<=date&&(!o.end||o.end>=date));
+ const simple=r?!!r.simple:!!leaveFor(f,period,date);
+ return {read,edit,simple};
+}
+function reportOverview(r){
+ const yn=x=>x==='sim'?'Sim':x==='nao'?'Não':'—';
+ return (r.simple?'Acompanhamento simplificado':`Servindo · ${yn(r.servindo)} / Cultos · ${yn(r.frequentaCultos)} / Célula · ${yn(r.emCelula)}`)+' / Contato · '+yn(r.contato);
+}
+function openServoReport(id,m,t){
+ const who=personNext(id),rights=reportRights(id,m,t);
+ if(!rights.read||!who)return;
+ const old=getServoReport(id,m,t),r=old||{},simple=rights.simple;
+ const field=(key,label,initial='')=>{
+   const val=r[key]??initial;
+   return `<label class="ficha-field">${label}<select name="${key}" required><option value="">Selecione</option><option value="sim" ${val==='sim'?'selected':''}>Sim</option><option value="nao" ${val==='nao'?'selected':''}>Não</option></select></label>`;
+ };
+ const end=isoLocal(new Date(+m.slice(0,4),+m.slice(5),0));
+ const recap=v=>`<article class="ficha-readonly">${reportOverview(v)} · Afastado · ${escapeHtml(v.afastado||'—')} · Apoio · ${escapeHtml(v.apoioLideranca||'—')} · ${formatIsoDate(v.contatoData)}<div>${escapeHtml(v.acoes)} · ${escapeHtml(v.proximosPassos)}</div><small>${escapeHtml(v.updatedBy||v.createdBy)} · ${new Date(v.updatedAt||v.createdAt).toLocaleString('pt-BR')}</small></article>`;
+ const modal=nBox('reportOverlay',who.name+' · '+(t?coordName(t):'Arquivo anterior'),`<strong>${formatMonthKey(m)} · ${simple?'Acompanhamento simplificado':'Relatório mensal'}</strong>
+ <p class="safety-note">${rights.edit?'Registre apenas ações de cuidado. Não inclua confissões, questões de saúde ou detalhes familiares.':'Somente leitura. Após o dia 5 do mês seguinte, apenas a liderança geral pode corrigir.'}</p>
+ ${rights.edit?`<form id="repForm" class="ficha-grid">
+ ${simple?'':field('servindo','Serve regularmente?')+field('frequentaCultos','Frequenta os cultos?')+field('emCelula','Participa de célula?',who.hasCell==null?'':who.hasCell?'sim':'nao')+field('afastado','Está afastado?','nao')}
+ ${field('contato','Houve contato individual?')}
+ ${nInput('Data do contato','contatoData',r.contatoData,'date',`min="${m}-01" max="${end<todayIso()?end:todayIso()}"`)}
+ ${field('apoioLideranca','Necessita de apoio reservado?')}
+ <label class="ficha-field full">Ações realizadas<textarea name="acoes" maxlength="300">${escapeHtml(r.acoes)}</textarea></label>
+ <label class="ficha-field full">Próximos passos<textarea name="proximosPassos" maxlength="300">${escapeHtml(r.proximosPassos)}</textarea></label>
+ <button class="primary-button full">Salvar relatório</button></form>`:old?recap(old):'Pendente'}
+ ${r.revisions?.length?`<details><summary>Versões anteriores (${r.revisions.length})</summary>${r.revisions.slice().reverse().map(recap).join('')}</details>`:''}`);
+ const form=modal.querySelector('form');if(!form)return;
+ const sync=()=>{const d=form.elements.contatoData;d.required=form.elements.contato.value==='sim';d.disabled=!d.required;d.parentElement.style.display=d.required?'grid':'none';};
+ form.elements.contato.onchange=sync;sync();
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const rightsNow=reportRights(id,m,t);
+  if(!rightsNow.edit||simple!==rightsNow.simple||getServoReport(id,m,t)?.updatedAt!==old?.updatedAt)return alert('O registro mudou. Reabra o relatório.');
+  const values={contatoData:'',...Object.fromEntries(new FormData(form))};
+  if(simple)values.afastado='sim';
+  const {revisions=[],...prior}=r;
+  const report={id:r.id||id+'_'+m+'_'+t,userId:id,userName:who.name,month:m,coordinationId:t,simple,...values,
+    createdBy:r.createdBy||currentUser.name,createdAt:r.createdAt||Date.now(),updatedBy:currentUser.name,updatedById:currentUser.id,updatedAt:Date.now(),revisions:old?[...revisions,prior]:[]};
+  saveItem(SERVO_REPORTS_COLLECTION,report);
+  const f=rawFile(id),p=openPeriod(f,t);
+  if(p&&m>=(p.start||p.knownFrom).slice(0,7)){
+   if(values.apoioLideranca==='sim')p.care=true;
+   p.lastContact=getAll(SERVO_REPORTS_COLLECTION,[]).filter(v=>v.userId===id&&v.coordinationId===t&&v.contatoData>=(p.start||p.knownFrom)).map(v=>v.contatoData).sort().pop()||'';
+  }
+  recordNext(f,(old?'Correção':'Registro')+' do relatório de '+formatMonthKey(m),t);
+  storeNext(f);modal.remove();renderServoReports();renderServoFichas();
+  if(elNext('fichaOverlay'))openServoFicha(id,t);
+  toast('Relatório salvo.','success');
+ };
+}
+
+const WEEK_GROUP_COLLECTION = 'next_week_group_messages';
+
+function renderWeekGroupChat() {
+  const accessEl = document.getElementById('weekGroupAccess');
+  const messagesEl = document.getElementById('weekGroupMessages');
+  if (!messagesEl) return;
+
+  // Info do grupo
+  const upcomingScale = getAll('next_scales', []).find(s => {
+    if(!s.assignments?.some(a=>a.userId===currentUser.id)||!isServoSchedulable(currentUser.id,s.dept))return false;
+    const ev = scaleEvents().find(e => e.id === s.eventId);
+    if (!ev) return false;
+    const evDate = parseEventDate(ev);
+    return evDate && evDate >= Date.now() - 24 * 3600000;
+  });
+
+  if (accessEl) {
+    if (upcomingScale) {
+      const ev = scaleEvents().find(e => e.id === upcomingScale.eventId);
+      accessEl.innerHTML = `
+        <div style="background:rgba(47,115,248,0.07);border:1px solid var(--blue);border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+          <p style="margin:0;font-size:0.86rem;font-weight:700;color:var(--blue);">📅 ${ev ? `${ev.title} — Dia ${ev.date}` : 'Próximo culto'}</p>
+          <p style="margin:4px 0 0;font-size:0.82rem;color:var(--muted);">Equipe ${escapeHtml(coordName(upcomingScale.dept))} · ${upcomingScale.assignments?.length || 0} servo(s) escalado(s)</p>
+        </div>
+      `;
+    } else {
+      accessEl.innerHTML = `<p style="color:var(--muted);font-size:0.85rem;margin:0 0 12px;">Nenhuma escala ativa no momento.</p>`;
+    }
+  }
+
+  elNext('weekGroupSendBtn').disabled=!upcomingScale;if(!upcomingScale){messagesEl.innerHTML='';return;}
+  // Mensagens
+  const msgs = getAll(WEEK_GROUP_COLLECTION, []).filter(m=>m.eventId===upcomingScale.eventId).sort((a, b) => a.createdAt - b.createdAt).slice(-50);
+  if (!msgs.length) {
+    messagesEl.innerHTML = `<p style="color:var(--muted);font-size:0.85rem;text-align:center;padding:20px 0;">Nenhuma mensagem ainda. Seja o primeiro! 👋</p>`;
+  } else {
+    messagesEl.innerHTML = msgs.map(m => {
+      const isMe = m.senderId === currentUser.id;
+      return `
+        <div style="display:flex;flex-direction:column;align-items:${isMe ? 'flex-end' : 'flex-start'};">
+          ${!isMe ? `<span style="font-size:0.72rem;font-weight:700;color:var(--blue);margin-bottom:2px;">${escapeHtml(m.senderName)}</span>` : ''}
+          <div style="
+            max-width:78%; padding:8px 12px; border-radius:${isMe ? '12px 12px 2px 12px' : '12px 12px 12px 2px'};
+            background:${isMe ? 'var(--blue)' : 'var(--line)'}; color:${isMe ? '#fff' : 'var(--ink)'};
+            font-size:0.88rem; font-weight:500; line-height:1.45;
+          ">${escapeHtml(m.text)}</div>
+          <span style="font-size:0.66rem;color:var(--muted);margin-top:2px;">${new Date(m.createdAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+        </div>
+      `;
+    }).join('');
+    setTimeout(() => { messagesEl.scrollTop = messagesEl.scrollHeight; }, 50);
+  }
+
+  // Bind send
+  const sendBtn = document.getElementById('weekGroupSendBtn');
+  const input = document.getElementById('weekGroupInput');
+  if(sendBtn){
+    const send = () => {
+      const text = input?.value.trim();
+      if (!text) return;
+      saveItem(WEEK_GROUP_COLLECTION, {
+        eventId:upcomingScale.eventId,
+        id: `wgm_${Date.now()}`,
+        senderId: currentUser.id,
+        senderName: currentUser.name,
+        text,
+        createdAt: Date.now(),
+      });
+      if (input) input.value = '';
+      renderWeekGroupChat();
+    };
+    sendBtn.onclick=send;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send();}};
+  }
+}
+
 async function boot() {
+  // Sem sessão válida no Supabase, volta para o login.
+  if (supabaseClient) {
+    const { data } = await supabaseClient.auth.getSession();
+    if (!data.session || data.session.user.id !== currentUser.id) return authApi.logout();
+  }
+  // Outra aba pode alterar a sessão ou o acesso enquanto um painel está aberto.
+  window.addEventListener('storage', e => {
+    if (e.key === 'next_session') {
+      if (authApi.currentUser()?.id !== currentUser.id) location.reload();
+      return;
+    }
+    if(e.key==='next_servo_files')renderNotices();
+    if (e.key === 'next_coordinations' || e.key === 'next_users') {
+      const rights = raw => {
+        const rows = JSON.parse(raw || '[]');
+        if (e.key === 'next_coordinations') return rows.filter(c => c.coordinatorIds?.includes(currentUser.id)).map(c=>c.id).sort();
+        const u = rows.find(item => item.id === currentUser.id);
+        return [u?.role,u?.ministryAccess,u?.hasServo,u?.servoType];
+      };
+      if (JSON.stringify(rights(e.oldValue)) !== JSON.stringify(rights(e.newValue))) location.reload();
+    }
+  });
   // Sanitiza chaves do localStorage que possam estar corrompidas
   const guardedKeys = ['next_posts','next_playlists','next_planos','next_events',
-    'next_products','next_prayers','next_messages','next_group_messages','next_scales'];
+    'next_products','next_prayers','next_messages','next_group_messages','next_scales','next_servo_files','next_servo_reports','next_coordinations'];
   guardedKeys.forEach(key => {
     try {
       const raw = localStorage.getItem(key);
@@ -5173,13 +7566,25 @@ async function boot() {
     console.warn("Falha ao sincronizar dados da nuvem:", error);
   }
 
+  migrateRecords();
+  const account = getUsers().find(u => u.id === currentUser.id);
+  if (account) {
+    Object.assign(currentUser,account);
+    // Corrige cadastros que receberam o texto do campo Cargo nas versões anteriores.
+    const raw = account.role || currentUser.role;
+    const role = Object.keys(roleLabels).find(k => k === raw || roleLabels[k] === raw) || 'jovem';
+    if (raw !== role) saveItem('next_users', {id:account.id, role});
+    const state = {role, hasServo: !!account.hasServo, servoType:account.servoType || []};
+    Object.assign(currentUser,state);
+    authApi.updateSession(state);
+  }
   setupSessionUi();
   initOfflineDetector();
   maybeShowWelcome();
   setupPermissions();
   bindEvents();
 
-  const renders = [
+  const renders = [renderNotices,
     renderGroupList, renderGroupChat, renderChecklist,
     renderFeed, renderDailyVerse, renderBirthdays,
     renderCalendar, renderContent, renderShop,
@@ -5197,57 +7602,30 @@ async function boot() {
   }
   setView(views.find((view) => view.classList.contains("active") && canView(view.id))?.id || allowedViews()[0]);
 
-  // Realtime Supabase — escuta mudanças em tempo real
-    if (supabaseClient) {
-      const realtimeTables = ['next_messages', 'next_group_messages', 'next_prayers',
-                              'next_events', 'next_posts', 'next_scales', 'next_journey_requests'];
+  // Escalas em tempo real (Supabase). As regras do servidor filtram o que cada um recebe.
+  if (supabaseClient) {
+    supabaseClient
+      .channel('realtime:next_scales')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'next_scales' }, async () => {
+        await dbApi.pullTable('next_scales');
+        if (document.querySelector('.view.active')?.id === 'servos') renderMyScales();
+      })
+      .subscribe();
+  }
 
-      realtimeTables.forEach(table => {
-        supabaseClient
-          .channel(`realtime:${table}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table }, async () => {
-            // Sincroniza só a tabela que mudou
-            const { data, error } = await supabaseClient
-              .from(table)
-              .select('*')
-              .order('createdAt', { ascending: true });
-
-            if (data && !error) {
-              localStorage.setItem(table, JSON.stringify(data));
-            }
-
-            // Re-renderiza a view correspondente
-            const active = document.querySelector('.view.active');
-            if (!active) return;
-
-            if (table === 'next_messages' && active.id === 'conversa') renderYoungChat();
-            if (table === 'next_messages' && active.id === 'mensagens') renderLeaderInbox();
-            if (table === 'next_group_messages' && active.id === 'grupos') renderGroupChat();
-            if (table === 'next_prayers' && active.id === 'gestao') renderPrayerAdminList();
-            if (table === 'next_prayers' && active.id === 'oracao') renderMyPrayers();
-            if (table === 'next_prayers') updatePrayerBadge();
-            if (table === 'next_journey_requests' && active.id === 'gestao') renderJourneyApprovalList();
-            if (table === 'next_events' && active.id === 'agenda') renderCalendar();
-            if (table === 'next_posts' && active.id === 'home') renderFeed();
-            if (table === 'next_scales' && active.id === 'servos') renderMyScales();
-          })
-          .subscribe();
-      });
-    } else {
-      // Fallback: polling leve (15s) quando Supabase não está conectado (modo mock)
-      setInterval(() => {
-        const active = document.querySelector('.view.active');
-        if (!active) return;
-        if (active.id === 'conversa') renderYoungChat();
-        if (active.id === 'mensagens') renderLeaderInbox();
-        updateUnreadBadge();
-        updatePrayerBadge();
-        if (active.id === 'oracao') renderMyPrayers();
-        if (active.id === 'gestao') renderPrayerAdminList();
-        if (active.id === 'home') { renderFeed(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); }
-        if (active.id === 'agenda') renderCalendar();
-      }, 15000);
-    }
+  // Chat, oração e avisos ainda ficam no navegador: atualização leve a cada 15s.
+  setInterval(() => {
+    const active = document.querySelector('.view.active');
+    if (!active) return;
+    if (active.id === 'conversa') renderYoungChat();
+    if (active.id === 'mensagens') renderLeaderInbox();
+    updateUnreadBadge();
+    updatePrayerBadge();
+    if (active.id === 'oracao') renderMyPrayers();
+    if (active.id === 'gestao') renderPrayerAdminList();
+    if (active.id === 'home') { renderFeed(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); }
+    if (active.id === 'agenda') renderCalendar();
+  }, 15000);
 }
 
 boot();
