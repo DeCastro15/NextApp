@@ -820,6 +820,13 @@
       @media (min-width: 601px) {
         .mobile-login { display: none !important; }
       }
+      /* Barras de rolagem e seleção no tom da marca */
+      @supports not selector(::-webkit-scrollbar) { html, body { scrollbar-width: thin; scrollbar-color: rgba(120,160,255,0.3) transparent; } }
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: rgba(120,160,255,0.3); border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(120,160,255,0.6); background-clip: padding-box; }
+      ::selection { background: rgba(198,255,69,0.3); }
     </style>
   </head>
   <body>
