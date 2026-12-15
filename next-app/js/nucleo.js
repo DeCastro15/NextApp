@@ -453,7 +453,10 @@ function archivedTeam(id) {
 }
 function getAll(collection, fallback = []) {
   const items = dbApi?.getAll(collection) || [];
-  if (collection === 'next_scales' || collection === 'next_applications') return items.filter(x => !archivedTeam(x.dept));
+  // Escala gravada em formato antigo (ou parcial) chega sem a lista de pessoas: usa lista vazia.
+  if (collection === 'next_scales') return items.filter(x => !archivedTeam(x.dept))
+    .map(s => (Array.isArray(s.assignments) ? s : { ...s, assignments: [] }));
+  if (collection === 'next_applications') return items.filter(x => !archivedTeam(x.dept));
   if (collection === 'next_attendance') {
     const hidden = new Set(dbApi.getAll('next_scales').filter(x => archivedTeam(x.dept)).map(x => x.id));
     return items.filter(a => !hidden.has(a.scaleId));

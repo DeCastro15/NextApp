@@ -115,7 +115,19 @@ function fillScaleDates() {
   }
 }
 
+// Desenha as funções e os servos do sábado escolhido. Se algum dado salvo estiver num
+// formato inesperado, mostra o aviso na tela em vez de deixar a área em branco.
 function renderDynamicScaleFields() {
+  try {
+    drawScaleFields();
+  } catch (e) {
+    console.error('[montar escala]', e);
+    const container = document.querySelector('#dynamicFunctionsContainer');
+    if (container) container.innerHTML = `<p class="safety-note" style="grid-column:1/-1">Não foi possível carregar os servos deste dia (${escapeHtml(e.message)}). Recarregue a página; se continuar, avise o suporte com esta mensagem.</p>`;
+  }
+}
+
+function drawScaleFields() {
   const dept = document.querySelector('#scaleDeptSelect')?.value;
   const eventId = document.querySelector('#scaleEventSelect')?.value;
   const container = document.querySelector('#dynamicFunctionsContainer');

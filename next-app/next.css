@@ -3180,3 +3180,6 @@ body.dark-mode .view-switch-btn:not(.active) { color: #c9d6f2; }
 body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: #fca5a5; }
 .ficha-chip[disabled] { opacity: 0.5; cursor: not-allowed; }
 #pendingAccounts .small-badge { justify-self: start; white-space: normal; }
+
+/* Montar escalas: "Excluir esta escala" só aparece quando já existe escala para o dia */
+#deleteScaleBtn[hidden] { display: none; }

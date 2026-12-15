@@ -62,7 +62,10 @@ function storeNext(f) {
 }
 function rawFile(id){
   const row=dbApi.getOne(SERVO_FILES_COLLECTION,id);
-  return {...SERVO_FILE_DEFAULTS,history:[],periods:[],leaves:[],notices:[],...(row||{}),id};
+  const f={...SERVO_FILE_DEFAULTS,history:[],periods:[],leaves:[],notices:[],...(row||{}),id};
+  // Ficha gravada em formato antigo: listas ausentes viram listas vazias.
+  for(const k of ['history','periods','leaves','notices'])if(!Array.isArray(f[k]))f[k]=[];
+  return f;
 }
 function openPeriod(f,team){return f.periods.find(p=>p.team===team&&!p.end);}
 function mayReadFile(id){

@@ -1,482 +1,461 @@
-// Next · BibleRats (feed de fotos diárias)
+// Next · Área dos Servos: abas, presenças e ocorrências
 // Arquivo carregado por next.html; a ordem dos <script> importa.
 
 // ══════════════════════════════════════════════════
-//  BIBLERATS — feed de fotos diárias
+//  SERVOS — Sistema de tabs, presença, ocorrências e dashboard
 // ══════════════════════════════════════════════════
 
-const BR_COLLECTION = 'next_biblerats_posts';
-let brPhotoBase64 = '';
-
-function cleanOldBRPosts() {
-  if (currentUser.role === 'responsavel') return;
-  const DAYS = 30;
-  const cutoff = Date.now() - DAYS * 86400000;
-  const posts = getBRPosts();
-  const before = posts.length;
-  const fresh = posts.filter(p => p.createdAt > cutoff);
-
-  if (fresh.length < before) {
-    localStorage.setItem(BR_COLLECTION, JSON.stringify(fresh));
-    console.info(`[BibleRats] ${before - fresh.length} posts antigos removidos.`);
-  }
+function isLeaderRole(user = currentUser) {
+  return ["lider", "sublider", "pastor", "missionaria", "admin"].includes(user.role);
 }
 
-function getBRPosts() {
-  if (currentUser.role === 'responsavel') return [];
-  return getAll(BR_COLLECTION, []).sort((a, b) => b.createdAt - a.createdAt);
-}
-
-function brTodayKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
-}
-
-function brCurrentUserPostedToday() {
-  const today = brTodayKey();
-  return getBRPosts().some(p => p.userId === currentUser.id && p.dayKey === today);
-}
-
-function brRelativeTime(ts) {
-  const diff = Math.floor((Date.now() - ts) / 1000);
-  if (diff < 60)   return 'agora mesmo';
-  if (diff < 3600) return `${Math.floor(diff/60)}min`;
-  if (diff < 86400) return `${Math.floor(diff/3600)}h`;
-  return `${Math.floor(diff/86400)}d`;
-}
-
-function getBRStreak(userId) {
-  const posts = getBRPosts().filter(p => p.userId === userId);
-  if (!posts.length) return 0;
-
-  const dayKeys = new Set(posts.map(p => p.dayKey));
-  let streak = 0;
-  const d = new Date();
-
-  // Começa de hoje e vai voltando
-  for (let i = 0; i < 365; i++) {
-    const key = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
-    if (dayKeys.has(key)) {
-      streak++;
-      d.setDate(d.getDate() - 1);
-    } else {
-      break;
+// Injeta CSS das tabs de servos uma única vez
+(function injectServoStyles() {
+  if (document.getElementById('servo-tab-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'servo-tab-styles';
+  style.textContent = `
+    .servos-tab {
+      white-space:nowrap; padding:8px 16px; border-radius:99px;
+      border:1.5px solid var(--line); background:var(--surface);
+      color:var(--muted); font-family:inherit; font-weight:700;
+      font-size:0.82rem; cursor:pointer; transition:all 180ms;
+      flex-shrink:0;
     }
-  }
-  return streak;
-}
-
-function renderBRStories() {
-  if (currentUser.role === 'responsavel') return;
-  const el = document.getElementById('brStoriesRow');
-  if (!el) return;
-
-  const today = brTodayKey();
-  const users = getUsers();
-  const posts = getBRPosts();
-
-  // Usuários que postaram hoje
-  const postedToday = new Set(
-    posts.filter(p => p.dayKey === today).map(p => p.userId)
-  );
-
-  const iPosted = postedToday.has(currentUser.id);
-  const myStreak = getBRStreak(currentUser.id);
-
-  const stories = users
-    .filter(u => postedToday.has(u.id))
-    .slice(0, 12);
-
-  // Avatar do usuário atual (primeiro, com anel diferente)
-  const myRing = iPosted
-    ? 'border:2.5px solid var(--blue);'
-    : 'border:2.5px dashed #94a3b8;';
-
-  el.innerHTML = `
-    <button type="button" id="brMyStory" style="
-      display:flex; flex-direction:column; align-items:center; gap:5px;
-      background:none; border:none; cursor:pointer; flex-shrink:0;">
-      <div style="position:relative;">
-        <div style="
-          width:52px; height:52px; border-radius:50%; ${myRing}
-          background:var(--ink); color:#fff; display:grid; place-items:center;
-          font-family:var(--font-body); font-weight:800; font-size:0.9rem;
-          box-shadow:0 2px 8px rgba(0,0,0,0.15);">
-          ${iPosted ? '✓' : '+'}
-        </div>
-        ${myStreak >= 2 ? `
-          <span style="
-            position:absolute; bottom:-4px; left:50%; transform:translateX(-50%);
-            background:#ff6b35; color:#fff; font-size:0.58rem; font-weight:900;
-            padding:1px 5px; border-radius:999px; white-space:nowrap;
-            border:1.5px solid var(--surface); line-height:1.6;">
-            🔥${myStreak}d
-          </span>` : ''}
-      </div>
-      <span style="font-size:0.68rem; font-weight:700; color:var(--muted);">
-        ${iPosted ? 'Você' : 'Postar'}
-      </span>
-    </button>
-    ${stories
-      .filter(u => u.id !== currentUser.id)
-      .map(u => {
-        const post = posts.find(p => p.userId === u.id && p.dayKey === today);
-        return `
-          <button type="button" data-br-story="${u.id}" style="
-            display:flex; flex-direction:column; align-items:center; gap:5px;
-            background:none; border:none; cursor:pointer; flex-shrink:0;">
-            <div style="
-              width:52px; height:52px; border-radius:50%;
-              border:2.5px solid var(--blue);
-              overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.15);">
-              ${post?.photo
-                ? `<img src="${escapeHtml(post.photo)}" style="width:100%;height:100%;object-fit:cover;" alt="" />`
-                : `<div style="width:100%;height:100%;background:var(--ink);display:grid;place-items:center;
-                             font-family:var(--font-body);font-weight:800;font-size:0.9rem;color:#fff;">
-                     ${escapeHtml(initials(u.name))}
-                   </div>`
-              }
-            </div>
-            <span style="font-size:0.68rem; font-weight:700; color:var(--muted); max-width:52px;
-                         overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              ${escapeHtml(u.name.split(' ')[0])}
-            </span>
-          </button>
-        `;
-      }).join('')}
+    .servos-tab.active {
+      background:var(--blue); color:#fff; border-color:var(--blue);
+    }
+    #servosTabBar::-webkit-scrollbar { display:none; }
+    .servo-stat-card {
+      background:var(--surface); border:1px solid var(--line);
+      border-radius:12px; padding:14px 12px; text-align:center;
+    }
+    .servo-stat-card .stat-num {
+      font-family:var(--font-body); font-weight:800; font-variant-numeric:tabular-nums;
+      font-size:1.8rem; line-height:1; margin-bottom:4px;
+    }
+    .servo-stat-card .stat-label {
+      font-size:0.72rem; font-weight:700; color:var(--muted);
+      text-transform:uppercase; letter-spacing:0.04em;
+    }
+    .presenca-row {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 14px; border:1px solid var(--line); border-radius:8px;
+      background:var(--surface); gap:10px;
+    }
+    .presenca-btn {
+      min-height:34px; padding:0 12px; border-radius:8px;
+      border:1.5px solid var(--line); background:transparent;
+      font-family:inherit; font-weight:700; font-size:0.8rem; cursor:pointer;
+      transition:all 150ms;
+    }
+    .presenca-btn.presente { background:#10b981; color:#fff; border-color:#10b981; }
+    .presenca-btn.faltou   { background:#dc2626; color:#fff; border-color:#dc2626; }
+    .occurrence-badge {
+      display:inline-flex; align-items:center; gap:4px;
+      padding:3px 8px; border-radius:99px; font-size:0.72rem; font-weight:800;
+    }
+    .blocked-servo-warning {
+      background:rgba(220,38,38,0.1); border:1px solid rgba(220,38,38,0.3);
+      border-radius:10px; padding:12px 14px; font-size:0.86rem; color:#991b1b;
+      font-weight:700; display:flex; align-items:center; gap:8px;
+    }
   `;
+  document.head.appendChild(style);
+})();
 
-  document.getElementById('brMyStory')?.addEventListener('click', () => {
-    if (!brCurrentUserPostedToday()) {
-      document.getElementById('brPostModal').style.display = 'grid';
-    } else {
-      // Vai para o post do dia do próprio usuário
-      const myPost = getBRPosts().find(p => p.userId === currentUser.id && p.dayKey === brTodayKey());
-      if (myPost?.photo) openBRLightbox(myPost.photo);
-    }
-  });
+// ── Tabs internas da aba Servos ──
+function initServoTabs() {
+  const tabBar = document.getElementById('servosTabBar');
+  if (!tabBar) return;
 
-  el.querySelectorAll('[data-br-story]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const uid = btn.dataset.brStory;
-      const post = getBRPosts().find(p => p.userId === uid && p.dayKey === brTodayKey());
-      if (post?.photo) openBRLightbox(post.photo);
-    });
+  // Mostra/esconde abas conforme o acesso ministerial (a cada abertura da área)
+  applyMinistryTabs();
+  if (tabBar._bound) return;
+  tabBar._bound = true;
+
+  tabBar.addEventListener('click', (e) => {
+    const tab = e.target.closest('.servos-tab');
+    if (!tab) return;
+    const target = tab.dataset.stab;
+    if (!canView('servos') || !canOpenServoTab(target)) return;
+    tabBar.querySelectorAll('.servos-tab').forEach(b => b.setAttribute('aria-pressed', String(b === tab)));
+
+    document.querySelectorAll('.servos-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.servos-panel').forEach(p => p.style.display = 'none');
+
+    tab.classList.add('active');
+    const panel = document.getElementById(`stab-${target}`);
+    if (panel) panel.style.display = '';
+
+    // Renderiza conforme tab ativa
+    if(target==='meu-ministerio')myMinistry();
+    if (target === 'minhas-escalas') renderMyScales();
+    if (target === 'historico') renderPastScales();
+    if (target === 'ocorrencias-jovem') renderMyAttendance();
+    if (target === 'presenca') renderPresencaPanel();
+    if (target === 'ocorrencias-admin') renderOccurrencesAdmin();
+    if (target === 'dashboard') renderServoDashboard();
+    if (target === 'fichas') renderServoFichas();
+    if (target === 'relatorios') renderServoReports();
+    if (target === 'coordenacoes') renderCoordinationsAdmin();
+    if (target === 'grupo-semana') renderWeekGroupChat();
   });
 }
 
-function renderBRFeed() {
-  if (currentUser.role === 'responsavel') return;
-  const el = document.getElementById('brFeed');
-  if (!el) return;
+// ── Escalas passadas ──
+function renderPastScales() {
+  const container = document.getElementById('myPastScales');
+  if (!container) return;
+  const periodSel = document.getElementById('histPeriod');
+  if (periodSel && !periodSel._bound) { periodSel._bound = true; periodSel.addEventListener('change', renderPastScales); }
 
-  const posts = getBRPosts(); // already sorted newest first
+  const months = Number(periodSel?.value || 12);
+  const now = new Date();
+  const from = isoLocal(new Date(now.getFullYear(), now.getMonth() - months, now.getDate()));
+  const today = todayIso();
+  const events = scaleEvents();
+  const acc = getMinistryAccess();
+  const attendance = getAll('next_attendance', []);
 
-  if (!posts.length) {
-    el.innerHTML = `
-      <div style="text-align:center; padding:40px 20px; color:var(--muted);">
-        <p style="font-size:2rem; margin:0 0 8px;">📸</p>
-        <p style="font-weight:700;">Nenhuma postagem ainda.</p>
-        <p style="font-size:0.88rem;">Seja o primeiro a compartilhar seu momento com Deus hoje!</p>
-      </div>`;
+  const past = getAll('next_scales', [])
+    .map(scale => ({ scale, iso: scaleIso(scale), ev: events.find(e => e.id === scale.eventId) }))
+    .filter(({ scale, iso }) => iso && iso < today && iso >= from && (
+      acc.level ? visibleCoordIds(acc).includes(scale.dept) : scale.assignments?.some(a => a.userId === currentUser.id)))
+    .sort((a, b) => b.iso.localeCompare(a.iso));
+
+  if (!past.length) {
+    container.innerHTML = `<p class="safety-note">Nenhuma escala neste período.</p>`;
     return;
   }
 
-  // Group posts by dayKey, sorted newest first
-  const grouped = [];
-  const seen = new Map();
-  for (const post of posts) {
-    if (!seen.has(post.dayKey)) {
-      seen.set(post.dayKey, []);
-      grouped.push({ dayKey: post.dayKey, posts: seen.get(post.dayKey) });
+  container.innerHTML = past.map(({ scale, iso, ev }) => {
+    const mine = scale.assignments?.find(a => a.userId === currentUser.id);
+    const att = attendance.find(a => a.scaleId === scale.id && a.userId === currentUser.id);
+    return `
+      <article class="feed-card" style="grid-template-columns:1fr;gap:8px;background:var(--surface);opacity:0.9;">
+        <span class="feed-tag" style="background:var(--line);color:var(--muted);width:fit-content;padding:2px 8px;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
+        <h3 style="margin:4px 0;">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(iso)}</h3>
+        ${mine ? `<p style="margin:0;font-size:0.88rem;">Função: <strong>${escapeHtml(mine.functionName)}</strong></p><div>${attBadge(att)}</div>`
+               : `<p style="margin:0;font-size:0.84rem;color:var(--muted);">${scale.assignments?.length || 0} servo(s) escalado(s)</p>`}
+      </article>`;
+  }).join('');
+}
+
+function parseEventDate(ev) {
+  if (!ev) return null;
+  try {
+    const now = new Date();
+    const day = parseInt(ev.date);
+    const names='janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+    const ix=names.indexOf(String(ev.month||'').trim().toLowerCase());
+    const mo=ix<0?now.getMonth():ix;
+    const yr=Number(ev.year)||(now.getFullYear()+(now.getMonth()===11&&mo===0?1:0));
+    return new Date(yr, mo, day).getTime();
+  } catch { return null; }
+}
+
+// ── Minhas presenças e ocorrências (visão do jovem) ──
+function renderMyAttendance() {
+  const container = document.getElementById('myAttendanceList');
+  const badgeEl = document.getElementById('myServoStatusBadge');
+  if (!container) return;
+
+  const occurrences=getOccurrences(currentUser.id);
+  const attendance = getAll('next_attendance', []).filter(a => a.userId === currentUser.id);
+  const scales = getAll('next_scales', []);
+  const events = scaleEvents();
+  const blocked = isServoBlocked(currentUser.id);
+  const occCount = occurrences.length;
+
+  // Badge de status
+  if (badgeEl) {
+    if (blocked) {
+      const unlockDate = new Date(blocked.until).toLocaleDateString('pt-BR');
+      badgeEl.innerHTML = `<div class="blocked-servo-warning">🔒 Você está bloqueado da escala até ${unlockDate}. Fale com a liderança.</div>`;
+    } else if (occurrences.some(o=>o.coordinationId&&occurrences.filter(x=>x.coordinationId===o.coordinationId).length%3===2)) {
+      badgeEl.innerHTML='<p>Há uma equipe com duas ocorrências no ciclo. A terceira na mesma equipe bloqueia todas as escalas por 30 dias.</p>';
+    } else if (occCount > 0) {
+      badgeEl.innerHTML = `<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:0.86rem;color:var(--muted);font-weight:700;">ℹ️ Você tem ${occCount} ocorrência(s) registrada(s).</div>`;
+    } else {
+      badgeEl.innerHTML = `<div style="background:rgba(16,185,129,0.07);border:1px solid rgba(16,185,129,0.25);border-radius:10px;padding:12px 14px;font-size:0.86rem;color:#059669;font-weight:700;">✅ Nenhuma ocorrência — continue assim!</div>`;
     }
-    seen.get(post.dayKey).push(post);
   }
 
-  function dayLabel(dayKey) {
-    const today = brTodayKey();
-    if (dayKey === today) return '📅 Hoje';
-    // compute yesterday
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    const yesterday = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
-    if (dayKey === yesterday) return '⏪ Ontem';
-    // parse dayKey
-    const parts = dayKey.split('-');
-    const dt = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
-    return dt.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const myScaleIds = scales.filter(s => s.assignments?.some(a => a.userId === currentUser.id));
+  if (!myScaleIds.length && !occurrences.length) {
+    container.innerHTML = `<p class="safety-note">Nenhuma escala registrada ainda.</p>`;
+    return;
   }
 
-  el.innerHTML = grouped.map(group => `
-    <div class="br-day-group" style="animation:fadeSlideIn 400ms ease forwards;">
-      <!-- Day header -->
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;margin-top:4px;">
-        <div style="height:1px;flex:1;background:var(--line);"></div>
-        <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.04em;color:var(--muted);white-space:nowrap;padding:4px 10px;background:var(--soft);border-radius:99px;border:1px solid var(--line);">${dayLabel(group.dayKey)}</span>
-        <div style="height:1px;flex:1;background:var(--line);"></div>
-      </div>
-      <!-- Posts of this day -->
-      <div style="display:grid;gap:14px;">
-        ${group.posts.map(post => `
-          <article style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:0 2px 12px rgba(13,17,23,0.05);transition:transform 200ms,box-shadow 200ms;" onmouseenter="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,0.1)'" onmouseleave="this.style.transform='';this.style.boxShadow='0 2px 12px rgba(13,17,23,0.05)'">
-            <!-- Header do post -->
-            <div style="display:flex;align-items:center;gap:10px;padding:12px 14px 10px;">
-              <div style="width:40px;height:40px;border-radius:50%;flex-shrink:0;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:var(--font-body);font-weight:900;font-size:0.82rem;overflow:hidden;border:2px solid var(--line);">
-                ${post.userPhoto ? `<img src="${escapeHtml(post.userPhoto)}" style="width:100%;height:100%;object-fit:cover;" alt="" />` : escapeHtml(initials(post.userName))}
-              </div>
-              <div style="flex:1;min-width:0;">
-                <strong style="font-size:0.90rem;display:block;line-height:1.2;">${escapeHtml(post.userName)}</strong>
-                <span style="font-size:0.74rem;color:var(--muted);">${brRelativeTime(post.createdAt)}</span>
-              </div>
-              ${canManage() ? `<button type="button" data-br-delete="${post.id}" style="background:none;border:1px solid var(--line);cursor:pointer;color:var(--muted);font-size:0.76rem;padding:3px 8px;border-radius:6px;transition:all 150ms;" onmouseenter="this.style.background='#fef2f2';this.style.color='#dc2626'" onmouseleave="this.style.background='none';this.style.color='var(--muted)'">Remover</button>` : ''}
-            </div>
-            <!-- Foto -->
-            ${post.photo ? `<div style="background:#000;cursor:zoom-in;overflow:hidden;" data-br-lightbox="${escapeHtml(post.photo)}"><img src="${escapeHtml(post.photo)}" alt="Post de ${escapeHtml(post.userName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;transition:transform 300ms;" onmouseenter="this.style.transform='scale(1.02)'" onmouseleave="this.style.transform=''" /></div>` : ''}
-            <!-- Caption + versículo -->
-            <div style="padding:12px 14px 14px;display:grid;gap:6px;">
-              ${post.caption ? `<p style="margin:0;font-size:0.92rem;line-height:1.55;color:var(--ink);"><strong>${escapeHtml(post.userName.split(' ')[0])}</strong> ${escapeHtml(post.caption)}</p>` : ''}
-              ${post.verse ? `<p style="margin:0;font-size:0.80rem;color:var(--blue);font-weight:700;padding:6px 10px;background:rgba(47,115,248,0.07);border-radius:6px;border-left:3px solid var(--blue);">📖 ${escapeHtml(post.verse)}</p>` : ''}
-              <!-- Curtidas -->
-              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
-                <button type="button" data-br-like="${post.id}" style="background:none;border:none;cursor:pointer;padding:4px 8px;font-size:1.1rem;line-height:1;display:flex;align-items:center;gap:4px;border-radius:8px;transition:background 150ms;" onmouseenter="this.style.background='var(--soft)'" onmouseleave="this.style.background='none'">
-                  ${(post.likes || []).includes(currentUser.id) ? '🔥' : '🤍'}
-                  <span style="font-size:0.80rem;font-weight:700;color:var(--muted);">${(post.likes || []).length || ''}</span>
-                </button>
-              </div>
-            </div>
-          </article>
-        `).join('')}
-      </div>
+  const rows = myScaleIds.map(scale => {
+    const ev = events.find(e => e.id === scale.eventId);
+    const att = attendance.find(a => a.scaleId === scale.id);
+    const st = ATT_STATUS[attStatus(att)];
+    const statusIcon = st ? '' : '⏳';
+    const statusLabel = st ? st.label : 'Aguardando';
+    const statusColor = st ? st.color : 'var(--muted)';
+
+    return `
+      <article class="feed-card" style="grid-template-columns:1fr;gap:6px;background:var(--surface);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <strong style="font-size:0.95rem;">${ev ? `${escapeHtml(ev.title)} — Dia ${ev.date}` : 'Evento'}</strong>
+            <span style="display:block;font-size:0.78rem;color:var(--blue);font-weight:800;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
+          </div>
+          <span style="font-size:0.8rem;font-weight:800;color:${statusColor};">${statusIcon} ${statusLabel}</span>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  const occRows = occurrences.length ? `
+    <div style="margin-top:16px;">
+      <p class="eyebrow" style="margin-bottom:8px;">Ocorrências Registradas</p>
+      ${occurrences.map(o => `
+        <article style="border:1px solid rgba(220,38,38,0.25);border-radius:8px;padding:10px 14px;background:rgba(220,38,38,0.04);margin-bottom:8px;">
+          <strong style="font-size:0.88rem;color:#dc2626;">⚠️ ${o.coordinationId?teamLabel(o.coordinationId)+" · ":""}${escapeHtml(o.reason)}</strong>
+          ${o.note ? `<p style="margin:4px 0 0;font-size:0.82rem;color:var(--muted);">${escapeHtml(o.note)}</p>` : ''}
+          <span style="font-size:0.74rem;color:var(--muted);">${new Date(o.createdAt).toLocaleDateString('pt-BR')} — registrada por ${escapeHtml(o.addedBy || 'Liderança')}</span>
+        </article>
+      `).join('')}
     </div>
-  `).join('');
+  ` : '';
 
-  // Lightbox
-  el.querySelectorAll('[data-br-lightbox]').forEach(el => {
-    el.addEventListener('click', () => openBRLightbox(el.dataset.brLightbox));
-  });
+  container.innerHTML = rows + occRows || `<p class="safety-note">Nenhum registro encontrado.</p>`;
+}
 
-  // Curtir
-  el.querySelectorAll('[data-br-like]').forEach(btn => {
-    btn.addEventListener('click', () => brToggleLike(btn.dataset.brLike));
-  });
+// ── Controle de Presença (liderança) ──
+function renderPresencaPanel() {
+  const sel = document.getElementById('presencaScaleSelect');
+  const listEl = document.getElementById('presencaList');
+  const saveBtn = document.getElementById('savePresencaBtn');
+  if (!sel || !listEl) return;
 
-  // Remover (líderes)
-  el.querySelectorAll('[data-br-delete]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      showConfirm('Remover este post do BibleRats?', () => {
-        dbApi?.remove(BR_COLLECTION, btn.dataset.brDelete);
-        renderBRFeed();
-        renderBRStories();
+  const editableCoords = manageableCoordIds();
+  const events = scaleEvents();
+  const scales = getAll('next_scales', []).filter(s => editableCoords.includes(s.dept))
+    .map(s => ({ s, iso: scaleIso(s) })).sort((a, b) => b.iso.localeCompare(a.iso)).map(x => x.s);
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">Selecione...</option>` + scales.map(s => {
+    const ev = events.find(e => e.id === s.eventId);
+    return `<option value="${escapeHtml(s.id)}">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(scaleIso(s))} (${escapeHtml(coordName(s.dept))})</option>`;
+  }).join('');
+  if (scales.some(s => s.id === keep)) sel.value = keep;
+
+  function renderList() {
+    const scale = scales.find(s => s.id === sel.value);
+    if (!scale) { listEl.innerHTML = ''; if (saveBtn) saveBtn.style.display = 'none'; return; }
+    const existing = getAll('next_attendance', []).filter(a => a.scaleId === scale.id);
+    listEl.innerHTML = (scale.assignments || []).map(a => {
+      const current = attStatus(existing.find(x => x.userId === a.userId));
+      return `
+        <div class="presenca-row" data-user-id="${escapeHtml(a.userId)}">
+          <span style="font-weight:700;font-size:0.9rem;">${escapeHtml(a.userName)} <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">${escapeHtml(a.functionName)}</span></span>
+          <div class="presenca-btns">${Object.entries(ATT_STATUS).map(([key, st]) =>
+            `<button class="presenca-btn ${current === key ? st.cls : ''}" data-status="${key}" type="button" aria-pressed="${current === key}">${st.short}</button>`).join('')}</div>
+        </div>`;
+    }).join('') || `<p class="safety-note">Nenhum servo nesta escala.</p>`;
+    if (saveBtn) saveBtn.style.display = 'block';
+  }
+
+  listEl.onclick = e => {
+    const btn = e.target.closest('.presenca-btn');
+    if (!btn) return;
+    btn.parentElement.querySelectorAll('.presenca-btn').forEach(b => {
+      Object.values(ATT_STATUS).forEach(st => b.classList.remove(st.cls));
+      b.setAttribute('aria-pressed', 'false');
+    });
+    btn.classList.add(ATT_STATUS[btn.dataset.status].cls);
+    btn.setAttribute('aria-pressed', 'true');
+  };
+  sel.onchange = renderList;
+  renderList();
+
+  if (saveBtn && !saveBtn._bound) {
+    saveBtn._bound = true;
+    saveBtn.addEventListener('click', () => {
+      const scale = getAll('next_scales', []).find(s => s.id === sel.value);
+      if (!scale || !canEditCoordination(scale.dept)) return;
+      const users = getUsers();
+      document.querySelectorAll('#presencaList .presenca-row').forEach(row => {
+        const status = row.querySelector('.presenca-btn[aria-pressed="true"]')?.dataset.status;
+        if (!status) return;
+        const userId = row.dataset.userId;
+        const existing = getAll('next_attendance', []).find(a => a.scaleId === scale.id && a.userId === userId);
+        saveItem('next_attendance', {
+          id: existing?.id || `att_${scale.id}_${userId}`, scaleId: scale.id, userId,
+          status, present: status === 'serviu', updatedAt: Date.now(), updatedBy: currentUser.name,
+        });
+        // Só a ausência não justificada gera ocorrência. Corrigindo o registro, a ocorrência automática é anulada.
+        const auto = getAll('next_occurrences', []).find(o => o.userId === userId && o.scaleId === scale.id && !o.voided);
+        if (status === 'nao_justificada' && !auto) {
+          addOccurrence(userId, users.find(u => u.id === userId)?.name || 'Servo', 'Falta sem aviso',
+            `Ausência não justificada na escala de ${formatIsoDate(scaleIso(scale))}`, scale.id);
+        } else if (status !== 'nao_justificada' && auto) {
+          saveItem('next_occurrences', { id: auto.id, voided: true, voidedBy: currentUser.name, voidedAt: Date.now() });
+          const f = rawFile(userId); recordNext(f, 'Ocorrência anulada · registro corrigido para ' + ATT_STATUS[status].label, scale.dept); storeNext(f);
+        }
       });
+      const msgEl = document.getElementById('presencaMessage');
+      if (msgEl) msgEl.textContent = 'Registros salvos. ✓';
+      toast('Registros do culto salvos! ✓', 'success');
     });
-  });
-}
-
-function brToggleLike(postId) {
-  if (currentUser.role === 'responsavel') return;
-  const posts = getBRPosts();
-  const post  = posts.find(p => p.id === postId);
-  if (!post) return;
-
-  const likes = post.likes || [];
-  if (likes.includes(currentUser.id)) {
-    post.likes = likes.filter(id => id !== currentUser.id);
-  } else {
-    post.likes = [...likes, currentUser.id];
   }
-  dbApi?.save(BR_COLLECTION, post);
-  renderBRFeed();
 }
 
-function openBRLightbox(src) {
-  if (currentUser.role === 'responsavel') return;
-  const lb = document.getElementById('brLightbox');
-  document.getElementById('brLightboxImg').src = src;
-  lb.style.display = 'grid';
+// ── Ocorrências — funções core ──
+function getOccurrences(userId) {
+  const scales=getAll('next_scales',[]),access=getMinistryAccess();
+  return getAll('next_occurrences',[]).map(o=>({...o,coordinationId:o.coordinationId||scales.find(s=>s.id===o.scaleId)?.dept||''})).filter(o=>!o.voided&&
+   (!userId||userId===o.userId)&&(userId===currentUser.id||['geral','pastoral'].includes(access.level)||access.coordIds.includes(o.coordinationId)&&openPeriod(rawFile(o.userId),o.coordinationId)));
 }
 
-function bindBREvents() {
-  if (currentUser.role === 'responsavel') return;
-  // Abrir modal
-  document.getElementById('brOpenPostBtn')?.addEventListener('click', () => {
-    if (brCurrentUserPostedToday()) {
-      document.getElementById('brPostMsg').textContent = 'Você já postou hoje! Volte amanhã. 🔥';
-      return;
-    }
-    document.getElementById('brPostModal').style.display = 'grid';
-  });
+function isServoBlocked(userId) {
+  const blocks = getAll('next_servo_blocks', []);
+  const block = blocks.sort((a,b)=>b.until-a.until).find(b => b.userId === userId && b.until > Date.now());
+  return block || null;
+}
 
-  // Fechar modal
-  document.getElementById('brCloseModal')?.addEventListener('click', () => {
-    document.getElementById('brPostModal').style.display = 'none';
-  });
+function addOccurrence(userId,userName,reason,note='',scaleId=null,team=''){
+ const coordinationId=scaleId?getAll('next_scales',[]).find(s=>s.id===scaleId)?.dept:team;
+ const f=rawFile(userId);
+ if(!canEditCoordination(coordinationId)||!openPeriod(f,coordinationId))return;
+ if(scaleId&&getOccurrences(userId).some(o=>o.scaleId===scaleId))return;
+ const occ={id:uidNext(),userId,userName,reason,note,scaleId,coordinationId,addedBy:currentUser.name,createdAt:Date.now()};
+ saveItem('next_occurrences',occ);
+ recordNext(f,'Ocorrência · '+reason,coordinationId);
+ const count=getOccurrences(userId).filter(o=>o.coordinationId===coordinationId).length;
+ if(count&&count%3===0){
+  saveItem('next_servo_blocks',{id:uidNext(),userId,userName,coordinationId,until:Date.now()+30*86400000,reason:'3 ocorrências na mesma equipe',addedBy:currentUser.name});
+  recordNext(f,'Bloqueio geral por 30 dias', '', 'common');
+  toast(userName+' está bloqueado em todas as equipes por 30 dias.','warn');
+ }
+ storeNext(f);return occ;
+}
 
-  // Preview da foto
-  document.getElementById('brPhotoInput')?.addEventListener('change', e => {
-    const file = e.target.files[0];
-    if (!file) return;
+// ── Gerenciar Ocorrências (admin view) ──
+function renderOccurrencesAdmin() {
+  const servoSel = document.getElementById('occurrenceServoSelect');
+  const blockSel = document.getElementById('blockServoSelect');
+  const listEl = document.getElementById('allOccurrencesList');
+  if (!servoSel) return;
 
-    // Comprime para max 800px antes de salvar em base64
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX = 800;
-        const ratio = Math.min(MAX / img.width, MAX / img.height, 1);
-        canvas.width  = img.width  * ratio;
-        canvas.height = img.height * ratio;
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        brPhotoBase64 = canvas.toDataURL('image/jpeg', 0.75);
+  // Preenche selects de servos (somente os que a pessoa pode editar)
+  const servants = getUsers().filter(u => u.hasServo && canEditServo(u));
+  const team=elNext('occurrenceTeam');
+  team.innerHTML=manageableCoordIds().map(t=>`<option value="${escapeHtml(t)}">${teamLabel(t)}</option>`).join('');
+  const opts=users=>'<option value="">Selecione...</option>'+users.map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join('');
+  team.onchange=()=>servoSel.innerHTML=opts(servants.filter(u=>servantCoordIds(u).includes(team.value)));
+  team.onchange();
+  if(blockSel){blockSel.innerHTML=opts(servants);blockSel.closest('.panel-form').style.display=canManage()?'':'none';}
 
-        const preview = document.getElementById('brPhotoPreview');
-        const label   = document.getElementById('brPhotoLabel');
-        preview.src   = brPhotoBase64;
-        preview.style.display = 'block';
-        label.querySelector('span').style.display  = 'none';
-        label.querySelector('span:last-of-type')?.style && (label.querySelector('span').style.display = 'none');
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-
-  // Submeter post
-  document.getElementById('brSubmitPost')?.addEventListener('click', () => {
-    const caption = document.getElementById('brCaption').value.trim();
-    const verse   = document.getElementById('brVerse').value.trim();
-    const msg     = document.getElementById('brPostMsg');
-
-    if (!brPhotoBase64 && !caption) {
-      msg.style.color = '#b91c1c';
-      msg.textContent = 'Adicione uma foto ou escreva algo.';
-      return;
-    }
-
-    const profile = getProfileFromStorage();
-
-    dbApi?.save(BR_COLLECTION, {
-      id:        `br_${Date.now()}`,
-      userId:    currentUser.id,
-      userName:  currentUser.name,
-      userPhoto: profile.photo || '',
-      photo:     brPhotoBase64,
-      caption,
-      verse,
-      dayKey:    brTodayKey(),
-      likes:     [],
-      createdAt: Date.now(),
+  // Botão adicionar ocorrência
+  const addBtn = document.getElementById('addOccurrenceBtn');
+  if (addBtn && !addBtn._bound) {
+    addBtn._bound = true;
+    addBtn.addEventListener('click', () => {
+      const userId = servoSel.value;
+      const reason = document.getElementById('occurrenceReason')?.value;
+      const note = document.getElementById('occurrenceNote')?.value.trim();
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      if (!servant || !canEditServo(servant)) return;
+      if(!addOccurrence(userId,servant.name,reason,note,null,team.value))return;
+      const msgEl = document.getElementById('occurrenceMessage');
+      if (msgEl) msgEl.textContent = `Ocorrência registrada para ${servant?.name || 'Servo'}. ✓`;
+      renderAllOccurrences();
     });
-
-    // Reset
-    brPhotoBase64 = '';
-    document.getElementById('brCaption').value = '';
-    document.getElementById('brVerse').value   = '';
-    document.getElementById('brPhotoPreview').style.display = 'none';
-    document.getElementById('brPostModal').style.display = 'none';
-    document.getElementById('brPhotoInput').value = '';
-
-    renderBRFeed();
-    renderBRStories();
-  });
-
-  // Fechar lightbox ao clicar fora
-  document.getElementById('brLightbox')?.addEventListener('click', function(e) {
-    if (e.target === this) this.style.display = 'none';
-  });
-}
-
-function renderBRStreakBoard() {
-  if (currentUser.role === 'responsavel') return;
-  const el = document.getElementById('brStreakBoard');
-  if (!el) return;
-
-  const users = getUsers();
-  const posts = getBRPosts();
-  const now = new Date();
-
-  // Build streaks
-  const userStreaks = users
-    .map(u => ({ ...u, streak: getBRStreak(u.id) }))
-    .filter(u => u.streak > 0)
-    .sort((a, b) => b.streak - a.streak)
-    .slice(0, 5);
-
-  // Weekly check-in counts
-  const weekAgo = Date.now() - 7 * 86400000;
-  const monthAgo = Date.now() - 30 * 86400000;
-
-  function countFor(userId, since) {
-    const days = new Set(posts.filter(p => p.userId === userId && p.createdAt > since).map(p => p.dayKey));
-    return days.size;
   }
 
-  // Who leads this week
-  const weekLeader = users
-    .map(u => ({ ...u, count: countFor(u.id, weekAgo) }))
-    .sort((a, b) => b.count - a.count)[0];
+  // Bloquear / desbloquear
+  const blockBtn = document.getElementById('blockServoBtn');
+  const unblockBtn = document.getElementById('unblockServoBtn');
+  if (blockBtn && !blockBtn._bound) {
+    blockBtn._bound = true;
+    blockBtn.addEventListener('click', () => {
+      const userId = blockSel?.value;
+      if(!canManage())return;
+      if (!getUsers().some(u => u.id === userId && canEditServo(u))) return;
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      const until = Date.now() + 30 * 24 * 3600 * 1000;
+      saveItem('next_servo_blocks', {
+        id: `block_${Date.now()}_${userId}`,
+        userId, userName: servant?.name, until,
+        reason: 'Bloqueio manual pela liderança',
+        addedBy: currentUser.name,
+      });
+      const f=rawFile(userId);recordNext(f,'Bloqueio geral por 30 dias','','common');storeNext(f);
+      const msgEl = document.getElementById('blockMessage');
+      if (msgEl) msgEl.textContent = `${servant?.name || 'Servo'} bloqueado por 1 mês. ✓`;
+      toast(`${servant?.name} bloqueado da escala por 1 mês.`, 'warn');
+    });
+  }
+  if (unblockBtn && !unblockBtn._bound) {
+    unblockBtn._bound = true;
+    unblockBtn.addEventListener('click', () => {
+      const userId = blockSel?.value;
+      if(!canManage())return;
+      if (!getUsers().some(u => u.id === userId && canEditServo(u))) return;
+      if (!userId) { toast('Selecione um servo.', 'warn'); return; }
+      const servant = getUsers().find(u => u.id === userId);
+      const blocks = getAll('next_servo_blocks', []);
+      blocks.filter(b => b.userId === userId).forEach(b => {
+        saveItem('next_servo_blocks', { ...b, until: 0 });
+      });
+      const f=rawFile(userId);recordNext(f,'Desbloqueio geral','','common');storeNext(f);
+      const msgEl = document.getElementById('blockMessage');
+      if (msgEl) msgEl.textContent = `${servant?.name || 'Servo'} desbloqueado. ✓`;
+      toast(`${servant?.name} desbloqueado da escala.`, 'success');
+    });
+  }
 
-  const monthLeader = users
-    .map(u => ({ ...u, count: countFor(u.id, monthAgo) }))
-    .sort((a, b) => b.count - a.count)[0];
+  renderAllOccurrences();
+}
 
-  const myStreak = getBRStreak(currentUser.id);
-  const myWeek = countFor(currentUser.id, weekAgo);
-  const myMonth = countFor(currentUser.id, monthAgo);
+function renderAllOccurrences() {
+  const listEl = document.getElementById('allOccurrencesList');
+  if (!listEl) return;
+  const visibleIds = new Set(visibleServants().map(u => u.id));
+  const occs = getOccurrences(null).filter(o => visibleIds.has(o.userId)).sort((a, b) => b.createdAt - a.createdAt);
+  if (!occs.length) {
+    listEl.innerHTML = `<p class="safety-note">Nenhuma ocorrência registrada ainda.</p>`;
+    return;
+  }
 
-  el.innerHTML = `
-    <!-- My stats -->
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;">
-      <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:var(--blue);">${myStreak}</p>
-        <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">🔥 Sequência</p>
-      </div>
-      <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:#8b5cf6;">${myWeek}</p>
-        <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">📅 Esta semana</p>
-      </div>
-      <div style="background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;">
-        <p style="margin:0;font-size:1.7rem;font-weight:800;font-family:var(--font-body);font-variant-numeric:tabular-nums;color:#10b981;">${myMonth}</p>
-        <p style="margin:2px 0 0;font-size:0.70rem;font-weight:700;color:var(--muted);">🗓️ Este mês</p>
-      </div>
-    </div>
+  // Agrupa por servo
+  const byUser = {};
+  occs.forEach(o => {
+    const key=o.userId+'|'+o.coordinationId;
+    if(!byUser[key])byUser[key]={name:escapeHtml(o.userName)+' · '+(o.coordinationId?teamLabel(o.coordinationId):'Legado'),items:[]};
+    byUser[key].items.push(o);
+  });
 
-    <!-- Leaders -->
-    ${weekLeader?.count > 0 || monthLeader?.count > 0 ? `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
-        ${weekLeader?.count > 0 ? `
-          <div style="background:linear-gradient(135deg,rgba(47,115,248,0.12),transparent);border:1px solid rgba(47,115,248,0.25);border-radius:12px;padding:11px 12px;">
-            <p style="margin:0;font-size:0.68rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--blue);">⭐ Líder da semana</p>
-            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${escapeHtml(weekLeader.name.split(' ')[0])}</p>
-            <p style="margin:1px 0 0;font-size:0.72rem;color:var(--muted);font-weight:600;">${weekLeader.count} check-ins</p>
-          </div>` : ''}
-        ${monthLeader?.count > 0 ? `
-          <div style="background:linear-gradient(135deg,rgba(16,185,129,0.12),transparent);border:1px solid rgba(16,185,129,0.25);border-radius:12px;padding:11px 12px;">
-            <p style="margin:0;font-size:0.68rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#10b981;">🏆 Líder do mês</p>
-            <p style="margin:3px 0 0;font-size:0.86rem;font-weight:800;color:var(--ink);">${escapeHtml(monthLeader.name.split(' ')[0])}</p>
-            <p style="margin:1px 0 0;font-size:0.72rem;color:var(--muted);font-weight:600;">${monthLeader.count} check-ins</p>
-          </div>` : ''}
-      </div>` : ''}
-
-    <!-- Top Streaks -->
-    ${userStreaks.length > 0 ? `
-      <p style="margin:0 0 8px;font-size:0.72rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);">Top sequências</p>
-      <div style="display:grid;gap:6px;">
-        ${userStreaks.map((u, i) => `
-          <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--soft);border-radius:10px;border:1px solid var(--line);">
-            <span style="font-size:0.82rem;font-weight:900;color:var(--muted);width:16px;text-align:center;">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</span>
-            <span style="flex:1;font-size:0.86rem;font-weight:700;color:var(--ink);">${escapeHtml(u.name.split(' ')[0])}</span>
-            <span style="font-size:0.82rem;font-weight:900;color:#ff6b35;">🔥 ${u.streak}d</span>
+  listEl.innerHTML = Object.entries(byUser).map(([uid, data]) => {
+    const blocked = isServoBlocked(data.items[0].userId);
+    const count = data.items.length;
+    const countColor = count >= 3 ? '#dc2626' : count >= 2 ? '#b45309' : 'var(--muted)';
+    return `
+      <article style="border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:0.95rem;">${escapeHtml(data.name)}</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:0.78rem;font-weight:800;color:${countColor};">${count} ocorrência(s)</span>
+            ${blocked ? `<span class="occurrence-badge" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.3);">🔒 Bloqueado</span>` : ''}
+          </div>
+        </div>
+        ${data.items.map(o => `
+          <div style="padding:8px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:start;gap:8px;">
+            <div>
+              <span style="font-size:0.84rem;font-weight:700;color:#dc2626;">⚠️ ${escapeHtml(o.reason)}</span>
+              ${o.note ? `<p style="margin:2px 0 0;font-size:0.78rem;color:var(--muted);">${escapeHtml(o.note)}</p>` : ''}
+            </div>
+            <span style="font-size:0.72rem;color:var(--muted);white-space:nowrap;">${new Date(o.createdAt).toLocaleDateString('pt-BR')}</span>
           </div>
         `).join('')}
-      </div>` : ''}
-  `;
-}
-
-function renderBibleRats() {
-  if (currentUser.role === 'responsavel') return;
-  renderBRStreakBoard();
-  renderBRStories();
-  renderBRFeed();
+      </article>
+    `;
+  }).join('');
 }
 
