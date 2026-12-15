@@ -671,7 +671,7 @@ function markMessagesAsSeen() {
 
 function updateUnreadBadge() {
   const lastSeen = getLastSeenTimestamp();
-  const navConversa = document.querySelector('[data-target="conversa"]');
+  const navConversa = document.querySelector('.nav-item[data-target="conversa"]');
   if (!navConversa) return;
 
   // Conta mensagens para mim que chegaram depois do último acesso
@@ -685,8 +685,8 @@ function updateUnreadBadge() {
     return relevant && m.createdAt > lastSeen;
   }).length;
 
-  // Remove badge anterior
-  navConversa.querySelector('.nav-badge')?.remove();
+  // Remove badge anterior (o selo de oração respondida, no mesmo item, é tratado à parte)
+  navConversa.querySelector('.nav-badge:not(.prayer-badge)')?.remove();
 
   if (unread > 0) {
     const badge = document.createElement('span');
@@ -699,23 +699,26 @@ function updateUnreadBadge() {
 // ADICIONAR após updateUnreadBadge()
 const LAST_SEEN_PRAYER_KEY = `next_last_seen_prayer:${currentUser?.id}`;
 
+// Oração e Conversar ficam na mesma aba do menu ("Falar com a liderança"): o aviso de
+// resposta aparece no item do menu e no botão "Pedido de oração" dentro da aba.
 function updatePrayerBadge() {
-  const navOracao = document.querySelector('[data-target="oracao"]');
-  if (!navOracao) return;
+  const targets = document.querySelectorAll('.nav-item[data-target="conversa"], .view-switch-btn[data-target="oracao"]');
+  if (!targets.length) return;
 
   const lastSeen = Number(localStorage.getItem(LAST_SEEN_PRAYER_KEY)) || 0;
   const hasUnread = getPrayers().some(p =>
     p.senderId === currentUser.id && p.reply && (p.repliedAt || 0) > lastSeen
   );
 
-  navOracao.querySelector('.nav-badge')?.remove();
-
-  if (hasUnread) {
+  targets.forEach(target => {
+    target.querySelector('.prayer-badge')?.remove();
+    if (!hasUnread) return;
     const badge = document.createElement('span');
-    badge.className = 'nav-badge';
+    badge.className = 'nav-badge prayer-badge';
     badge.textContent = '!';
-    navOracao.appendChild(badge);
-  }
+    badge.title = 'Seu pedido de oração foi respondido';
+    target.appendChild(badge);
+  });
 }
 
 function markPrayerAsSeen() {
@@ -744,6 +747,14 @@ function setupPermissions() {
     btn.disabled = !show;
   }
   views.forEach(view => view.classList.toggle('blocked-view',!allowed.has(view.id)));
+  // Quem também faz pedido de oração vê "Falar com a liderança" com as duas opções;
+  // a liderança, que responde em Mensagens, vê só "Conversar".
+  const talk = allowed.has('oracao');
+  updateConversaNavLabel();
+  document.querySelectorAll('.view-switch').forEach(el => { el.hidden = !(talk && allowed.has('conversa')); });
+  document.querySelectorAll('.nav-group').forEach(group => {
+    group.hidden = !group.querySelector('.nav-item:not(.hidden)');
+  });
   const general = canManage();
   const team = canSeeServantStatus();
   document.querySelectorAll('#gestao .panel-form').forEach(panel => {
@@ -768,6 +779,8 @@ function setView(target) {
     if (button.dataset.target === target) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   });
+  // Pedido de oração fica dentro de "Falar com a liderança"
+  if (target === "oracao") document.querySelector('.nav-item[data-target="conversa"]')?.classList.add("active");
 
   pageTitle.textContent = target === "gestao" && !canManage() ? "Gerir equipe" : nextView.dataset.title || "Next";
   const wasOpen = document.body.classList.contains('menu-open');
@@ -832,13 +845,16 @@ function setupSessionUi() {
   }
 
   // Ajusta o título da seção de conversa na sidebar também
-  const navConversa = document.querySelector('[data-target="conversa"]');
-  if (navConversa) {
-    const txt = navConversa.childNodes[0];
-    if (txt && txt.nodeType === Node.TEXT_NODE) {
-      txt.textContent = isLeader ? "Jovens" : "Conversar";
-    }
-  }
+  updateConversaNavLabel();
+}
+
+// Liderança conversa com os jovens; quem também faz pedido de oração vê
+// "Falar com a liderança" (Conversar + Pedido de oração na mesma aba).
+function updateConversaNavLabel() {
+  const label = document.querySelector('.nav-item[data-target="conversa"] .nav-label');
+  if (!label) return;
+  const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
+  label.textContent = isLeader ? "Jovens" : canView('oracao') ? "Falar com a liderança" : "Conversar";
 }
 
 const WELCOME_VERSES = [

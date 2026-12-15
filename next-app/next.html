@@ -108,58 +108,68 @@
         </div>
 
         <nav class="nav-list" aria-label="Abas principais">
-          <button class="nav-item active" type="button" data-target="home">
-            Início
-          </button>
-          <button class="nav-item" type="button" data-target="agenda">
-            Agenda
-          </button>
-          <button class="nav-item" type="button" data-target="culto">
-            Andamento do culto
-          </button>
-          <button class="nav-item" type="button" data-target="conteudo">
-            Conteúdo
-          </button>
-          <button class="nav-item" type="button" data-target="loja">
-            Loja Next
-          </button>
-          <button class="nav-item" type="button" data-target="oracao">
-            Oração
-          </button>
-          <button class="nav-item" type="button" data-target="biblerats">
-            BibleRats
-          </button>
-          <button class="nav-item" type="button" data-target="servir">
-            Servir
-          </button>
-          <button class="nav-item" type="button" data-target="conversa">
-            Conversar
-          </button>
-          <button class="nav-item" type="button" data-target="mensagens">
-            Mensagens
-          </button>
-          <button class="nav-item" type="button" data-target="escalas">
-            Montar escalas
-          </button>
-          <button class="nav-item" type="button" data-target="gestao">
-            Gestão
-          </button>
-          <button class="nav-item hidden" type="button" data-target="servos" aria-hidden="true">
-            Área dos Servos
+          <!-- Seções do menu: cada uma some sozinha quando a pessoa não tem nenhuma aba dela -->
+          <div class="nav-group" data-group="comunidade">
+            <p class="nav-group-title">Comunidade</p>
+            <button class="nav-item active" type="button" data-target="home">
+              Início
+            </button>
+            <button class="nav-item" type="button" data-target="agenda">
+              Agenda
+            </button>
+            <button class="nav-item" type="button" data-target="culto">
+              Andamento do culto
+            </button>
+            <button class="nav-item" type="button" data-target="conteudo">
+              Conteúdo
+            </button>
+            <button class="nav-item" type="button" data-target="biblerats">
+              BibleRats
+            </button>
+            <button class="nav-item" type="button" data-target="loja">
+              Loja Next
+            </button>
+            <button class="nav-item" type="button" data-target="conversa">
+              <span class="nav-label">Conversar</span>
+            </button>
+          </div>
+          <div class="nav-group" data-group="servir">
+            <p class="nav-group-title">Servir</p>
+            <button class="nav-item" type="button" data-target="servir">
+              Servir
+            </button>
+            <button class="nav-item hidden" type="button" data-target="servos" aria-hidden="true">
+              Área dos Servos
 <span id="noticeCount"></span>
-          </button>
-          <button class="nav-item hidden" type="button" data-target="grupos" aria-hidden="true">
-            Grupos das equipes
-          </button>
-          <button class="nav-item" type="button" data-target="configuracoes">
-            Configurações
-          </button>
-          <button class="nav-item" type="button" data-target="perfil">
-            Meu Perfil
-          </button>
-          <button class="nav-item" type="button" id="logoutBtn" style="color: #dc2626; margin-top: 12px;">
-            Sair da conta
-          </button>
+            </button>
+            <button class="nav-item hidden" type="button" data-target="grupos" aria-hidden="true">
+              Grupos das equipes
+            </button>
+            <button class="nav-item" type="button" data-target="escalas">
+              Montar escalas
+            </button>
+          </div>
+          <div class="nav-group" data-group="lideranca">
+            <p class="nav-group-title">Liderança</p>
+            <button class="nav-item" type="button" data-target="gestao">
+              Gestão
+            </button>
+            <button class="nav-item" type="button" data-target="mensagens">
+              Mensagens
+            </button>
+          </div>
+          <div class="nav-group" data-group="conta">
+            <p class="nav-group-title">Conta</p>
+            <button class="nav-item" type="button" data-target="perfil">
+              Meu Perfil
+            </button>
+            <button class="nav-item" type="button" data-target="configuracoes">
+              Configurações
+            </button>
+            <button class="nav-item" type="button" id="logoutBtn" style="color: #dc2626;">
+              Sair da conta
+            </button>
+          </div>
           <div class="theme-row">
             <span id="themeToggleText">🌙 Escuro</span>
             <button
@@ -497,6 +507,10 @@
         </section>
 
         <section class="view" id="oracao" data-title="Oração">
+          <div class="view-switch" role="group" aria-label="Falar com a liderança">
+            <button class="view-switch-btn" type="button" data-target="conversa">💬 Conversar</button>
+            <button class="view-switch-btn" type="button" data-target="oracao">🙏 Pedido de oração</button>
+          </div>
           <div class="form-layout">
             <div class="form-intro">
               <p class="eyebrow">Cuidado</p>
@@ -780,6 +794,10 @@
         </section>
 
         <section class="view" id="conversa" data-title="Conversar">
+          <div class="view-switch" role="group" aria-label="Falar com a liderança">
+            <button class="view-switch-btn" type="button" data-target="conversa">💬 Conversar</button>
+            <button class="view-switch-btn" type="button" data-target="oracao">🙏 Pedido de oração</button>
+          </div>
           <div class="chat-layout">
             <aside class="leader-panel">
               <p class="eyebrow" id="chatListEyebrow">Escolha alguém</p>

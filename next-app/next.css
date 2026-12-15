@@ -3097,3 +3097,59 @@ body.dark-mode #servosTabBar .servos-tab:hover:not(.active) { color: #fff; }
 /* Configurações: "Meu perfil" alinhado ao topo do quadro de dados
    (o sticky não funciona dentro do layout com overflow e só deslocava o card) */
 .settings-preview { position: static; top: auto; }
+
+/* ═══════════════════════════════════════════════════
+   MENU POR SEÇÕES · e "Falar com a liderança"
+   ═══════════════════════════════════════════════════ */
+.nav-list { align-content: start; }
+.nav-group { display: grid; gap: 3px; }
+.nav-group[hidden] { display: none; }
+.nav-group + .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06); }
+.nav-group-title {
+  margin: 0 0 2px;
+  padding: 0 14px;
+  color: rgba(255,255,255,0.34);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.nav-label { min-width: 0; }
+/* Dois selos no mesmo item (mensagem nova + oração respondida) não se sobrepõem */
+.nav-item .nav-badge ~ .nav-badge { right: 30px; }
+
+/* Seletor Conversar / Pedido de oração no topo da aba */
+.view-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  max-width: 100%;
+}
+.view-switch[hidden] { display: none; }
+.view-switch-btn {
+  position: relative;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms, color 140ms;
+}
+.view-switch-btn:hover:not(.active) { background: var(--soft); color: var(--ink); }
+.view-switch-btn.active { background: var(--blue); color: #fff; box-shadow: var(--shadow-blue); }
+.view-switch-btn .nav-badge { top: -6px; right: -6px; }
+body.dark-mode .view-switch-btn:not(.active) { color: #c9d6f2; }
+@media (max-width: 640px) {
+  .view-switch { display: flex; width: 100%; }
+  .view-switch-btn { flex: 1 1 0; padding: 8px 6px; font-size: 0.8rem; }
+}
