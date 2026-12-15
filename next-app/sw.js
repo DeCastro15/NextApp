@@ -1,17 +1,36 @@
-const CACHE = 'next-v' + '20261215-fase1'; // ← atualize essa data a cada deploy
+// Arquivos do próprio site: rede primeiro (sempre a versão publicada mais nova) e
+// cache só como reserva offline. Por isso não é mais preciso trocar a versão a cada deploy;
+// mude CACHE apenas se a lista ASSETS mudar.
+const CACHE = 'next-v6';
 const ASSETS = [
   './',
   './index.html',
   './next.html',
   './reset-password.html',
   './next.css',
-  './next.js',
+  './js/nucleo.js',
+  './js/celulas.js',
+  './js/conteudo.js',
+  './js/mensagens.js',
+  './js/perfil-admin.js',
+  './js/escalas.js',
+  './js/biblerats.js',
+  './js/jornada.js',
+  './js/eventos.js',
+  './js/servos.js',
+  './js/dashboard.js',
+  './js/coordenacoes.js',
+  './js/fichas.js',
+  './js/relatorios.js',
+  './js/grupo-semana.js',
+  './js/main.js',
   './supabase-config.js',
   './splash.css',
   './manifest.json',
   './assets/next-logo.svg',
   'https://fonts.googleapis.com/css2?family=Syne:wght@700;800;900&family=DM+Sans:wght@400;500;700&display=swap',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
 ];
 
 self.addEventListener('install', event => {
@@ -31,14 +50,23 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.url.includes('supabase.co')) return;
-  if (event.request.url.includes('fonts.googleapis.com') || event.request.url.includes('fonts.gstatic.com')) {
+  const req = event.request;
+  if (req.method !== 'GET' || req.url.includes('supabase.co')) return;
+  const url = new URL(req.url);
+
+  // Site: rede primeiro, guarda a cópia nova e usa o cache só se estiver offline.
+  if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then(cached => cached || fetch(event.request))
+      fetch(req)
+        .then(res => {
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
     );
     return;
   }
-  event.respondWith(
-    caches.match(event.request).then(cached => cached || fetch(event.request).catch(() => cached))
-  );
+
+  // Bibliotecas e fontes externas (versões fixas): cache primeiro.
+  event.respondWith(caches.match(req).then(cached => cached || fetch(req)));
 });
