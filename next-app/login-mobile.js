@@ -135,7 +135,7 @@
           }
 
           if (!user) {
-            msg.textContent = 'Erro ao criar conta. Tente outro e-mail.';
+            msg.textContent = 'Já existe uma conta com esse e-mail. Faça login ou use "Esqueci minha senha".';
             msg.style.color = '#dc2626';
             return;
           }

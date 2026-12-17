@@ -93,17 +93,30 @@ const NextSecurity = (() => {
   return { sanitize, isValidEmail, isLockedOut, lockoutSecondsLeft, recordFailedAttempt, clearAttempts, generateCsrfToken, validateCsrfToken };
 })();
 
+// url: Project URL (botão "Connect" ou Settings → Data API).
+// anonKey: a chave pública — "Publishable key" (sb_publishable_...) em Settings → API Keys,
+// ou a "anon" antiga (aba Legacy). Nunca a secret/service_role.
 const SUPABASE_CONFIG = {
   url: 'https://hsqdsfrxxygiydnoeojo.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzcWRzZnJ4eHlnaXlkbm9lb2pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1NzQ1MTcsImV4cCI6MjA5NTE1MDUxN30.vsXLMKQpI0lD-hkN-ohXVHAdxOzvFmkd_yjVsH7n4p4',
+  anonKey: 'sb_publishable_vldQsoaY6sxzZd-4hiKrHg_3VPy3ZTE',
 };
+
+// Cria o cliente do Supabase sem travar o app: endereço ou chave inválidos em SUPABASE_CONFIG
+// deixam o login indisponível (com aviso no console), em vez de interromper este arquivo.
+function createSupabaseClient() {
+  if (!window.supabase) return null;
+  try {
+    return window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+  } catch (error) {
+    console.error('[Supabase] Confira url e anonKey em SUPABASE_CONFIG:', error.message);
+    return null;
+  }
+}
 
 const FORCE_MOCK_DB = false; // true = tudo só no navegador, sem Supabase (desenvolvimento)
 
-// Contas de teste (MOCK_USERS, senha next2025): entram em modo local, com dados só neste
-// navegador, sem tocar no Supabase. Contas reais continuam entrando pelo Supabase.
-// ⚠️ Versão final: mudar para false e apagar MOCK_USERS.
-const ALLOW_TEST_ACCOUNTS = true;
+// Contas de teste: desligadas na publicação (Fase 1). Todas as contas entram pelo Supabase.
+const ALLOW_TEST_ACCOUNTS = false;
 
 const IS_TEST_SESSION = ALLOW_TEST_ACCOUNTS && (() => {
   try { return JSON.parse(localStorage.getItem('next_session'))?.testAccount === true; } catch { return false; }
@@ -179,8 +192,7 @@ const NextAuth = (() => {
   function authClient() {
     if (FORCE_MOCK_DB) return null;
     if (supabaseClient) return supabaseClient;
-    if (!window.supabase) return null;
-    return (lazyClient ||= window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey));
+    return (lazyClient ||= createSupabaseClient());
   }
 
   // Dados de teste e dados reais usam as mesmas chaves no navegador:
@@ -191,6 +203,10 @@ const NextAuth = (() => {
     CLOUD_KEYS.forEach((t) => localStorage.removeItem(t));
     localStorage.setItem(DATA_MODE_KEY, mode);
   }
+
+  // Contas de teste removidas na publicação (Fase 1): só contas reais, pelo Supabase.
+  // No modo local de desenvolvimento (FORCE_MOCK_DB = true) as contas vêm do próprio cadastro.
+  const MOCK_USERS = [];
 
   async function login(email, password) {
     // Verificação de rate limiting
@@ -338,7 +354,7 @@ const NextAuth = (() => {
 // NextDB — operações CRUD (mock localStorage, interface idêntica para Supabase)
 // ---------------------------------------------------------------------------
 // Só conecta ao Supabase quando USE_MOCK_DB = false — evita erros de rede no modo mock
-const supabaseClient = (!USE_MOCK_DB && window.supabase) ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey) : null;
+const supabaseClient = USE_MOCK_DB ? null : createSupabaseClient();
 window.originalSupabaseClient = supabaseClient; // Mesmo objeto — evita WebSockets duplicados
 
 const NextDB = (() => {
