@@ -146,7 +146,8 @@ function drawScaleFields() {
   const iso = eventId?.startsWith(SERVICE_PREFIX) ? eventId.slice(SERVICE_PREFIX.length) : '';
   const assignedTo = f => (existing?.assignments || []).filter(a => a.functionName === f).map(a => a.userId);
   const mine = new Set((existing?.assignments || []).map(a => a.userId));
-  const eligible = getUsers().filter(u => u.hasServo && servantCoordIds(u).includes(dept) && isServoSchedulable(u.id, dept));
+  const eligible = sortPeople(getUsers().filter(u => u.hasServo && servantCoordIds(u).includes(dept) && isServoSchedulable(u.id, dept)),
+    document.querySelector('#scaleSortSelect')?.value);
   // Já escalados em OUTRA equipe no mesmo culto
   const busy = new Set(getAll('next_scales', []).filter(s => s.eventId === eventId && s.id !== existing?.id)
     .flatMap(s => s.assignments.map(a => a.userId)));
@@ -163,7 +164,7 @@ function drawScaleFields() {
       <strong>Integração</strong>
       <p class="safety-note">Selecione quem vai recepcionar os visitantes e integrá-los ao culto e à juventude.</p>
       ${eligible.map(u => `<label class="toggle-row"><input type="checkbox" class="scale-func-assign" data-func="Integração" value="${escapeHtml(u.id)}"
-        ${mine.has(u.id) ? 'checked' : ''} ${blocked(u) ? 'disabled' : ''}> ${escapeHtml(u.name)}${note(u)}</label>`).join('') || '<p>Nenhum integrante disponível.</p>'}
+        ${mine.has(u.id) ? 'checked' : ''} ${blocked(u) ? 'disabled' : ''}> ${escapeHtml(u.name)}${note(u)}${isAlmostDeep(u) ? ' ' + almostDeepBadge() : ''}</label>`).join('') || '<p>Nenhum integrante disponível.</p>'}
     </div>`;
     return;
   }
@@ -173,7 +174,7 @@ function drawScaleFields() {
       Função: <strong>${escapeHtml(f)}</strong>
       <select class="scale-func-assign" data-func="${escapeHtml(f)}">
         <option value="">-- Selecione --</option>
-        ${eligible.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === chosen ? 'selected' : ''} ${blocked(u) && u.id !== chosen ? 'disabled' : ''}>${escapeHtml(u.name)}${note(u)}</option>`).join('')}
+        ${eligible.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === chosen ? 'selected' : ''} ${blocked(u) && u.id !== chosen ? 'disabled' : ''}>${escapeHtml(u.name)}${note(u)}${isAlmostDeep(u) ? ' · Quase DEEP' : ''}</option>`).join('')}
       </select>
     </label>`;
   }).join('');

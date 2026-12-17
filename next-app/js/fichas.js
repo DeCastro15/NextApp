@@ -342,6 +342,7 @@ function renderServoFichas() {
   const statusSel = document.getElementById('fichasFilterStatus');
   const areaSel = document.getElementById('fichasFilterArea');
   const searchEl = document.getElementById('fichasSearch');
+  const sortSel = document.getElementById('fichasSort');
 
   // Liga os filtros uma única vez
   if (statusSel && !statusSel._bound) {
@@ -349,7 +350,8 @@ function renderServoFichas() {
     statusSel.innerHTML = `<option value="">Todos os status</option>` +
       Object.entries(SERVO_STATUS).map(([k, v]) => `<option value="${k}">${escapeHtml(v.label)}</option>`).join('') +
       `<option value="__followup">Necessita de acompanhamento</option>`;
-    [statusSel, areaSel].forEach(el => el.addEventListener('change', renderServoFichas));
+    if (sortSel) sortSel.innerHTML = PEOPLE_SORT_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    [statusSel, areaSel, sortSel].forEach(el => el?.addEventListener('change', renderServoFichas));
     searchEl?.addEventListener('input', renderServoFichas);
     listEl.addEventListener('click', (e) => {
       const card = e.target.closest('[data-ficha-user]');
@@ -396,7 +398,7 @@ function renderServoFichas() {
   const fArea = areaSel?.value || '';
   const term = (searchEl?.value || '').trim().toLowerCase();
 
-  const filtered = servants.filter(u => {
+  const filtered = sortPeople(servants, sortSel?.value).filter(u => {
     const f = files[u.id];
     if (fStatus === '__followup' && !f.needsFollowUp) return false;
     if (fStatus && fStatus !== '__followup' && f.status !== fStatus) return false;
@@ -421,6 +423,7 @@ function renderServoFichas() {
           <span style="display:flex;flex-wrap:wrap;gap:6px;">
             ${servoStatusBadge(f.status)}
             ${f.needsFollowUp ? servoFollowUpBadge() : ''}
+            ${isAlmostDeep(u) ? almostDeepBadge() : ''}
             ${pending ? '<span class="occurrence-badge" style="background:rgba(107,114,128,0.12);color:var(--muted);border:1px solid var(--line);">📝 Relatório pendente</span>' : ''}
           </span>
           <span style="font-size:0.76rem;color:var(--muted);">${cellLabel}${stats.rate !== null ? ` · Presença ${stats.rate}%` : ''}</span>

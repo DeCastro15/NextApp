@@ -715,6 +715,14 @@
                     <option value="Intercessao">Intercessão</option>
                   </select>
                 </label>
+                <label>
+                  Ordenar servos
+                  <select id="scaleSortSelect">
+                    <option value="az">Ordem alfabética (A-Z)</option>
+                    <option value="velhos">Mais velhos primeiro</option>
+                    <option value="novos">Mais novos primeiro</option>
+                  </select>
+                </label>
               </div>
 
               <div id="scaleSaturdays" class="scale-saturdays" aria-label="Sábados do mês"></div>
@@ -1088,6 +1096,7 @@
               <input id="fichasSearch" type="search" placeholder="Buscar por nome..." style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;">
               <select id="fichasFilterStatus" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
               <select id="fichasFilterArea" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
+              <select id="fichasSort" aria-label="Ordenar" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;min-height:42px;background:var(--surface);color:var(--ink);font-family:inherit;"></select>
             </div>
 
             <div id="fichasList" style="display:grid;gap:8px;"></div>

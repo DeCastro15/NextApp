@@ -409,6 +409,45 @@ function isApprovedAccount(user = currentUser) {
     || (user.servoType || []).length > 0;
 }
 
+// ── Ordenação de pessoas (Fichas e Montar Escalas) ──
+// Data de nascimento (birthday AAAA-MM-DD); sem ela, estima pela idade informada.
+function birthDateOf(user) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(user?.birthday || ''));
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const age = Number(user?.age);
+  if (String(user?.age ?? '') !== '' && Number.isFinite(age)) {
+    const d = new Date(); d.setFullYear(d.getFullYear() - age); return d;
+  }
+  return null;
+}
+
+// Faz 18 anos nos próximos 3 meses (só com data de nascimento completa).
+function isAlmostDeep(user) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(user?.birthday || ''))) return false;
+  const birth = birthDateOf(user);
+  const eighteen = new Date(birth.getFullYear() + 18, birth.getMonth(), birth.getDate());
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const limit = new Date(today); limit.setMonth(limit.getMonth() + 3);
+  return eighteen > today && eighteen <= limit;
+}
+
+function almostDeepBadge() {
+  return '<span class="occurrence-badge" style="background:rgba(249,115,22,0.14);color:#c2410c;border:1px solid rgba(249,115,22,0.45);">Quase DEEP</span>';
+}
+
+const PEOPLE_SORT_OPTIONS = [['az', 'Ordem alfabética (A-Z)'], ['velhos', 'Mais velhos primeiro'], ['novos', 'Mais novos primeiro']];
+
+// mode: 'az' | 'velhos' | 'novos'. Quem não tem idade informada vai para o fim, em ordem alfabética.
+function sortPeople(list, mode = 'az') {
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR', { sensitivity: 'base' });
+  if (mode !== 'velhos' && mode !== 'novos') return [...list].sort(byName);
+  return [...list].sort((a, b) => {
+    const da = birthDateOf(a), db = birthDateOf(b);
+    if (!da || !db) return (!da - !db) || byName(a, b);
+    return (mode === 'velhos' ? da - db : db - da) || byName(a, b);
+  });
+}
+
 function canManageAll() {
   return ["pastor", "missionaria", "admin"].includes(currentUser.role);
 }

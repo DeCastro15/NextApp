@@ -50,6 +50,7 @@ function bindEvents() {
   document.querySelector("#scaleDeptSelect")?.addEventListener("change", () => { fillScaleDates(); renderDynamicScaleFields(); });
   document.querySelector("#scaleMonthSelect")?.addEventListener("change", () => { fillScaleDates(); renderDynamicScaleFields(); });
   document.querySelector("#scaleEventSelect")?.addEventListener("change", renderDynamicScaleFields);
+  document.querySelector("#scaleSortSelect")?.addEventListener("change", renderDynamicScaleFields);
   document.querySelector("#saveScaleBtn")?.addEventListener("click", saveScaleFromEditor);
   document.querySelector("#deleteScaleBtn")?.addEventListener("click", deleteScaleFromEditor);
   document.querySelector("#exportMonthPngBtn")?.addEventListener("click", exportMonthPng);
