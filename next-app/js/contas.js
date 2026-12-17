@@ -72,10 +72,10 @@ function renderCreateAccountPanel() {
     try {
       const created = await dbApi.createAccount(data);
       // Equipes: só para maiores (o menor entra nas equipes depois da autorização do responsável).
-      const teamsOk = created.minor || !chosen.length || changeTeams(created.id, chosen);
+      const teamsOk = !chosen.length || changeTeams(created.id, chosen);
       renderAdminLists();   // redesenha a Gestão (inclusive este painel, com o formulário limpo)
       if (typeof renderServoFichas === 'function') renderServoFichas();
-      showCreatedAccount(document.getElementById('createAccountPanel'), data, created, teamsOk && !created.minor ? chosen : []);
+      showCreatedAccount(document.getElementById('createAccountPanel'), data, created, teamsOk ? chosen : []);
     } catch (error) {
       message.textContent = error.message || 'Não foi possível criar a conta.';
       button.disabled = false;
@@ -93,9 +93,8 @@ function showCreatedAccount(root, data, created, teams) {
       <strong>✓ Conta criada: ${escapeHtml(data.name)}</strong>
       <span>E-mail: <b>${escapeHtml(data.email)}</b></span>
       <span>Senha provisória: <b class="temp-password">${escapeHtml(data.password)}</b></span>
-      ${created.minor
-        ? '<span class="small-badge badge-pending">Menor de idade · vincule o responsável; depois da autorização dele, aprove o cadastro e inclua nas equipes</span>'
-        : `<span>${teams.length ? 'Equipes: ' + escapeHtml(formatServoType(teams)) : 'Sem equipe por enquanto'}</span>`}
+      <span>${teams.length ? 'Equipes: ' + escapeHtml(formatServoType(teams)) : 'Sem equipe por enquanto'}</span>
+      ${created.minor ? '<span class="small-badge badge-pending">Menor de idade · peça que ele informe o responsável em Configurações</span>' : ''}
       <div><button class="ficha-chip" type="button" data-copy-login>Copiar login</button></div>
     </article>`;
   box.querySelector('[data-copy-login]').onclick = async () => {

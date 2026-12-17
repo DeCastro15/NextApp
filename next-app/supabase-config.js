@@ -98,7 +98,7 @@ const NextSecurity = (() => {
 // ou a "anon" antiga (aba Legacy). Nunca a secret/service_role.
 const SUPABASE_CONFIG = {
   url: 'https://hsqdsfrxxygiydnoeojo.supabase.co',
-  anonKey: 'sb_publishable_vldQsoaY6sxzZd-4hiKrHg_3VPy3ZTE',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzcWRzZnJ4eHlnaXlkbm9lb2pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1NzQ1MTcsImV4cCI6MjA5NTE1MDUxN30.vsXLMKQpI0lD-hkN-ohXVHAdxOzvFmkd_yjVsH7n4p4',
 };
 
 // Cria o cliente do Supabase sem travar o app: endereço ou chave inválidos em SUPABASE_CONFIG
@@ -573,7 +573,7 @@ const NextDB = (() => {
     users.push({
       id, name, email, password, role: 'jovem', hasServo: false, servoType: [], birthday, age,
       ...(phone ? { phone } : {}), mustChangePassword: true, createdAt: Date.now(), createdBy: me?.name || '',
-      ...(minor ? {} : { approved: true, approvedAt: Date.now(), approvedBy: me?.name || '' }),
+      approved: true, approvedAt: Date.now(), approvedBy: me?.name || '',
     });
     localStorage.setItem('next_users', JSON.stringify(users));
     return { id, minor };

@@ -360,14 +360,12 @@ function renderPendingAccounts() {
   const root = document.getElementById('pendingAccounts');
   if (!root || !canManage()) return;
   const pending = getUsers().filter(u => !isApprovedAccount(u));
-  // LGPD (art. 14): menor de 18 anos só é aprovado depois da autorização do responsável.
+  // Menores de 18 anos: a liderança aprova direto; o selo só informa a situação do responsável.
   const status = u => {
     const minor = isMinorUser(u);
     if (minor === null) return { note: 'Idade não informada: confira antes de aprovar.', blocked: false };
-    if (!minor || hasGuardianConsent(u)) return { note: minor ? 'Menor de idade · autorizado pelo responsável' : '', blocked: false };
-    return { blocked: true, note: u.guardianState === 'confirmed'
-      ? 'Menor de idade · aguardando a autorização do responsável'
-      : 'Menor de idade · confirme antes o vínculo com o responsável' };
+    if (!minor) return { note: '', blocked: false };
+    return { blocked: false, note: hasGuardianConsent(u) ? 'Menor de idade · autorizado pelo responsável' : 'Menor de idade' };
   };
   root.innerHTML = '<h3>Novos cadastros</h3>' + (pending.map(u => { const st = status(u); return `
     <article class="ficha-readonly" data-id="${escapeHtml(u.id)}">

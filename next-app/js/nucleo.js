@@ -161,7 +161,7 @@ const roleLabels = {
   jovem: "Jovem",
   responsavel: "Responsável",
   lider: "Líder",
-  sublider: "Sublíder",
+  sublider: "Coordenador",
   pastor: "Pastor",
   missionaria: "Missionária",
   admin: "Administrador",
@@ -1130,7 +1130,8 @@ function renderAgendaDetail(index) {
     cellActionHtml = `
       <div style="margin-top:14px;padding:12px 14px;background:rgba(47,115,248,0.07);border:1px solid rgba(47,115,248,0.2);border-radius:10px;">
         <p class="eyebrow" style="color:var(--blue);margin-bottom:4px;">Você está nesta célula</p>
-        <p style="font-size:0.88rem;color:var(--muted);">Líderes: ${leaders}</p>
+        <p style="font-size:0.88rem;color:var(--muted);">Líderes: ${escapeHtml(leaders)}</p>
+        ${cellData?.phones?.length ? `<p style="font-size:0.88rem;color:var(--muted);">Telefone: ${escapeHtml(cellData.phones.join(' · '))}</p>` : ''}
         <button class="ghost-button" id="contactCellLeaderBtn" type="button"
           style="margin-top:10px;font-size:0.85rem;padding:8px 14px;min-height:36px;">
           Entrar em contato com a liderança

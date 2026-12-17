@@ -1,44 +1,7 @@
 // Next · tela de entrada e cadastro (computador)
 // Arquivo carregado por index.html (fora do HTML para permitir a política de segurança CSP).
-      // ── Cell data ────────────────────────────────────────────────────────────
-      const CELLS = [
-        {
-          id: 'cell_serra_boulevard',
-          name: 'Célula Boulevard',
-          city: 'Serra',
-          leaders: ['Matheus', 'Julya Lemes'],
-          day: 'Todas as terças',
-          weekdayNum: 2, // 0=Dom, 2=Ter, 4=Qui, 6=Sab
-          time: '20h00',
-          location: 'Boulevard Lagoa',
-          whatsapp: null,
-        },
-        {
-          id: 'cell_vitoria_jc',
-          name: 'Célula JC',
-          city: 'Vitória',
-          leaders: ['Matheus Santana', 'Gabriel Gaiger', 'Nayuri', 'Arthur Mendes'],
-          day: 'Todas as terças',
-          weekdayNum: 2,
-          time: '20h00',
-          location: 'Edifício Capri',
-          whatsapp: null,
-        },
-        {
-          id: 'cell_vilavelha_farol',
-          name: 'Célula Farol',
-          city: 'Vila Velha',
-          leaders: ['Rebeca Martins', 'Felipe Souza'],
-          day: 'Todas as quintas',
-          weekdayNum: 4,
-          time: '19h30',
-          location: 'Praia de Itaparica',
-          whatsapp: null,
-        },
-      ];
-
-      // Expõe as células para que next.js possa usar
-      window.NEXT_CELLS = CELLS;
+      // Células: lista única em js/celulas-dados.js (carregado antes deste arquivo).
+      const CELLS = window.NEXT_CELLS || [];
 
       // ── Auth check ───────────────────────────────────────────────────────────
       // Só redireciona automaticamente se o usuário NÃO clicou em "sair" explicitamente.
@@ -83,6 +46,7 @@
               <span class="cell-city-badge">${cell.city}</span>
             </div>
             <div class="cell-meta">📅 ${cell.day} às ${cell.time} &nbsp;|&nbsp; 📍 ${cell.location}</div>
+            ${cell.phones?.length ? `<div class="cell-meta">📞 ${cell.phones.join(' · ')}</div>` : ''}
             <div class="cell-leaders">
               ${cell.leaders.map(l => `<span class="leader-chip">👤 ${l}</span>`).join('')}
             </div>

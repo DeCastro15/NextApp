@@ -126,8 +126,8 @@ function renderGuardianConsents() {
     <div>
       <p class="eyebrow">Autorização do responsável</p>
       <h3>${children.length > 1 ? 'Autorize a participação dos seus filhos' : 'Autorize a participação do seu filho(a)'}</h3>
-      <p class="profile-access-text">A liderança confirmou que você é o responsável. Com a sua autorização, o cadastro
-        pode ser aprovado e os dados serão usados como explica a
+      <p class="profile-access-text">A liderança confirmou que você é o responsável. Registre aqui a sua autorização;
+        os dados serão usados como explica a
         <a href="politica.html" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
     </div>
     <div class="profile-access-links">${children.map((c) => `
