@@ -716,11 +716,11 @@ function renderCultStatus() {
   }
 }
 
-function leaderAvatarHtml(name, className = "leader-avatar") {
-  const photo = leaderPhotos[name];
+function leaderAvatarHtml(leader, className = "leader-avatar") {
+  const photo = leaderPhotoFor(leader);
   if (photo) {
-    return `<span class="${className} has-photo" aria-hidden="true"><img src="${photo}" alt="" /></span>`;
+    return `<span class="${className} has-photo" aria-hidden="true"><img src="${escapeHtml(photo)}" alt="" /></span>`;
   }
-  return `<span class="${className}">${initials(name)}</span>`;
+  return `<span class="${className}">${escapeHtml(initials(leader?.name || ""))}</span>`;
 }
 

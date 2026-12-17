@@ -167,7 +167,8 @@ const roleLabels = {
   admin: "Administrador",
 };
 
-const leaderNames = ["Davi", "Dhara", "Matheus", "Julya", "Pastor Roberval", "Missionária Luciana"];
+// Cargos de liderança: aparecem no "Falar com a liderança" (o servidor usa a mesma regra).
+const LEADER_ROLES = ["lider", "pastor", "missionaria", "admin"];
 const leaderPhotos = {
   Matheus: "assets/leaders/matheus.png",
   Julya: "assets/leaders/julya.png",
@@ -176,6 +177,26 @@ const leaderPhotos = {
   "Pastor Roberval": "assets/leaders/pastor-roberval.png",
   "Missionária Luciana": "assets/leaders/missionaria-luciana.png",
 };
+// Foto fixa (pasta assets/leaders) de uma conta de liderança, pelo nome.
+function fixedLeaderPhoto(name = "") {
+  const lower = String(name).toLowerCase();
+  const keys = Object.keys(leaderPhotos);
+  const key = keys.find(k => k.toLowerCase() === lower) || keys.find(k => lower.includes(k.toLowerCase()));
+  return key ? leaderPhotos[key] : "";
+}
+
+// Líderes do chat: contas de Líder, Pastor e Missionária (Pastor e Missionária primeiro).
+function chatLeaders() {
+  const order = { pastor: 0, missionaria: 1 };
+  return getUsers()
+    .filter(u => ["lider", "pastor", "missionaria"].includes(u.role))
+    .sort((a, b) => (order[a.role] ?? 2) - (order[b.role] ?? 2) || String(a.name).localeCompare(String(b.name), "pt-BR"));
+}
+
+function leaderPhotoFor(user) {
+  return user?.photo || fixedLeaderPhoto(user?.name);
+}
+
 const cultStages = ["inativo", "Louvor", "Pregação", "Apelo", "Finalizado"];
 
 const permissionsByRole = {
@@ -688,11 +709,8 @@ function updateUnreadBadge() {
   // Conta mensagens para mim que chegaram depois do último acesso
   const unread = getMessages().filter(m => {
     if (m.senderId === currentUser.id) return false; // próprias não contam
-    const threadMine = m.threadId && m.threadId.includes(currentUser.id);
-    const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-    const relevant = isLeader
-      ? leaderNames.some(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()) && m.leaderName === n || m.leaderName === currentUser.name)
-      : threadMine;
+    const { youthId, leaderId } = threadParts(m.threadId);
+    const relevant = LEADER_ROLES.includes(currentUser.role) ? leaderId === currentUser.id : youthId === currentUser.id;
     return relevant && m.createdAt > lastSeen;
   }).length;
 

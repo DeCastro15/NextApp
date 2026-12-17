@@ -27,10 +27,8 @@ function getProfileInitials(name) {
 // não herda a foto de um líder).
 function getEffectivePhoto(profile) {
   if (profile?.photo) return profile.photo;
-  const isLeaderAccount = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-  if (!isLeaderAccount) return "";
-  return leaderPhotos[currentUser.name] ||
-    leaderPhotos[leaderNames.find(n => currentUser.name?.toLowerCase().includes(n.toLowerCase()))] || "";
+  if (!LEADER_ROLES.includes(currentUser.role)) return "";
+  return fixedLeaderPhoto(currentUser.name);
 }
 
 function applyProfile(profile) {
@@ -562,12 +560,13 @@ function dismissPrayerPrompt(prayerId) {
 }
 
 function openLeaderChatFor(prayer, anonymous) {
-  const leaderName = leaderNames.find(n =>
-    (prayer.repliedBy || "").toLowerCase().includes(n.toLowerCase())
-  ) || prayer.repliedBy || leaderNames[0];
+  const leaders = chatLeaders();
+  const leader = leaders.find(l => l.id === prayer.repliedById)
+    || leaders.find(l => l.name === prayer.repliedBy) || leaders[0];
+  if (!leader) return toast("Nenhum líder disponível no momento.", "warn");
 
-  chatTargetName = leaderName;
-  chatTargetId = currentUser.id;
+  chatTargetName = leader.name;
+  chatTargetId = leader.id;
 
   setView("conversa");
   renderChatContacts();
@@ -620,7 +619,7 @@ function renderMyPrayers() {
       <div style="background: rgba(47,115,248,0.07); border-left: 3px solid var(--blue); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 8px;">
         <span class="eyebrow" style="color: var(--blue); font-size: 0.7rem;">Resposta da liderança</span>
         <p style="margin: 4px 0 0; font-size: 0.9rem; font-weight: 700; color: var(--ink);">${escapeHtml(prayer.reply)}</p>
-        <span style="font-size: 0.75rem; color: var(--muted);">— ${prayer.repliedBy || "Liderança"}</span>
+        <span style="font-size: 0.75rem; color: var(--muted);">— ${escapeHtml(prayer.repliedBy || "Liderança")}</span>
       </div>
     ` : (prayer.wantsReply ? `<p style="font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-style: italic;">Aguardando resposta da liderança...</p>` : "");
 

@@ -40,17 +40,17 @@ function renderChatContacts() {
   let contactsHTML = "";
 
   if (!isLeader) {
-     const filteredLeaders = leaderNames.filter(name => name.toLowerCase().includes(chatSearchTerm));
-     if (!chatTargetName && filteredLeaders.length > 0) {
-         chatTargetName = filteredLeaders[0];
-         chatTargetId = currentUser.id;
+     const leaders = chatLeaders().filter(l => l.name.toLowerCase().includes(chatSearchTerm));
+     if (!leaders.some(l => l.id === chatTargetId) && leaders.length > 0) {
+         chatTargetName = leaders[0].name;
+         chatTargetId = leaders[0].id;
      }
-     contactsHTML = filteredLeaders.map(leader => {
-        const active = leader === chatTargetName ? "active" : "";
+     contactsHTML = leaders.map(leader => {
+        const active = leader.id === chatTargetId ? "active" : "";
         return `
-          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${leader}" data-chat-id="${currentUser.id}">
+          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${escapeHtml(leader.name)}" data-chat-id="${escapeHtml(leader.id)}">
             ${leaderAvatarHtml(leader)}
-            <span class="leader-label"><strong>${leader}</strong></span>
+            <span class="leader-label"><strong>${escapeHtml(leader.name)}</strong></span>
           </button>
         `;
      }).join("");
@@ -92,17 +92,7 @@ function renderYoungChat() {
   const anonToggle = document.querySelector(".anon-toggle");
   if (anonToggle) anonToggle.style.display = isLeader ? "none" : "flex";
 
-  let targetLeaderName;
-  if (isLeader) {
-    targetLeaderName = leaderNames.find(n =>
-      currentUser.name.toLowerCase().includes(n.toLowerCase())
-    ) || currentUser.name;
-  } else {
-    targetLeaderName = chatTargetName;
-  }
-  const targetUserId = isLeader ? chatTargetId : currentUser.id;
-
-  const threadId = threadIdFor(targetLeaderName, targetUserId);
+  const threadId = isLeader ? chatThreadId(chatTargetId, currentUser.id) : chatThreadId(currentUser.id, chatTargetId);
 
   const messages = getMessages()
     .filter((m) => m.threadId === threadId)
@@ -117,10 +107,9 @@ function renderYoungChat() {
        chatAvatar.innerHTML = getProfileInitials(chatTargetName);
        chatAvatar.classList.remove("has-photo");
     } else {
-       chatAvatar.innerHTML = leaderPhotos[chatTargetName]
-         ? `<img src="${leaderPhotos[chatTargetName]}" alt="" />`
-         : initials(chatTargetName);
-       chatAvatar.classList.toggle("has-photo", Boolean(leaderPhotos[chatTargetName]));
+       const photo = leaderPhotoFor(chatLeaders().find(l => l.id === chatTargetId));
+       chatAvatar.innerHTML = photo ? `<img src="${escapeHtml(photo)}" alt="" />` : escapeHtml(initials(chatTargetName));
+       chatAvatar.classList.toggle("has-photo", Boolean(photo));
     }
   }
 
@@ -309,16 +298,14 @@ function saveYoungMessage(text) {
   const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
   const anonymous = isLeader ? false : (document.querySelector("#anonymousChat")?.checked || false);
 
-  const leaderCanonicalName = isLeader
-    ? (leaderNames.find(n => currentUser.name.toLowerCase().includes(n.toLowerCase())) || currentUser.name)
-    : chatTargetName;
-  const targetLeaderName = leaderCanonicalName;
-  const targetUserId = isLeader ? chatTargetId : currentUser.id;
+  const leaderId = isLeader ? currentUser.id : chatTargetId;
+  const youthId = isLeader ? chatTargetId : currentUser.id;
 
   saveItem("next_messages", {
     id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    threadId: threadIdFor(targetLeaderName, targetUserId),
-    leaderName: targetLeaderName,
+    threadId: chatThreadId(youthId, leaderId),
+    leaderId,
+    leaderName: isLeader ? currentUser.name : chatTargetName,
     senderId: currentUser.id,
     senderName: currentUser.name,
     senderRole: currentUser.role,
@@ -353,34 +340,19 @@ function changeUserRole(event) {
   renderRoleAdminOptions();
 }
 
-function leaderIdFor(leaderName) {
-  const allUsers = authApi?.getMockUsers?.() || [];
-  const leader = allUsers.find(u =>
-    u.name.toLowerCase() === leaderName.toLowerCase() ||
-    leaderName.toLowerCase().includes(u.name.toLowerCase())
-  );
-  return leader ? leader.id : slug(leaderName); // fallback para nome caso não ache
+// Conversa jovem ↔ líder: chat:<id do jovem>:<id do líder>. O servidor libera a leitura por esses ids.
+function chatThreadId(youthId, leaderId) {
+  return `chat:${youthId}:${leaderId}`;
 }
 
-function threadIdFor(leaderName, userId = currentUser.id) {
-  return `chat:${userId}:${leaderIdFor(leaderName)}`;
+function threadParts(threadId) {
+  const [, youthId = "", leaderId = ""] = String(threadId || "").split(":");
+  return { youthId, leaderId };
 }
 
 function canSeeThread(message) {
-  if (["lider", "pastor", "missionaria"].includes(currentUser.role)) {
-    const canonical = leaderNames.find(n =>
-      currentUser.name.toLowerCase().includes(n.toLowerCase())
-    ) || currentUser.name;
-    return message.leaderName === canonical || message.leaderName === currentUser.name;
-  }
-  return message.senderId === currentUser.id;
-}
-
-function messagesForYoungLeader(leaderName) {
-  const threadId = threadIdFor(leaderName);
-  return getMessages()
-    .filter((message) => message.threadId === threadId)
-    .sort((a, b) => a.createdAt - b.createdAt);
+  const { youthId, leaderId } = threadParts(message.threadId);
+  return LEADER_ROLES.includes(currentUser.role) ? leaderId === currentUser.id : youthId === currentUser.id;
 }
 
 function senderLabel(message) {

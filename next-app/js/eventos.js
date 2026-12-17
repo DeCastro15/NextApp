@@ -159,13 +159,11 @@ function bindEvents() {
       if (!appObj || appObj.status!=='pending' || !canEditCoordination(appObj.dept)) return;
 
       // Cria a mensagem automática em nome do líder logado para o jovem
-      const targetLeaderName = currentUser.name;
-      const threadId = threadIdFor(targetLeaderName, appObj.userId);
-      
       saveItem("next_messages", {
         id: `msg_${Date.now()}`,
-        threadId: threadId,
-        leaderName: targetLeaderName,
+        threadId: chatThreadId(appObj.userId, currentUser.id),
+        leaderId: currentUser.id,
+        leaderName: currentUser.name,
         senderId: currentUser.id,
         senderName: currentUser.name,
         senderRole: currentUser.role,
@@ -483,7 +481,7 @@ function bindEvents() {
       const prayer = prayers.find(p => p.id === prayerId);
       if (!prayer) return;
 
-      saveItem("next_prayers", { ...prayer, reply: replyText, repliedBy: currentUser.name, repliedAt: Date.now() });
+      saveItem("next_prayers", { ...prayer, reply: replyText, repliedBy: currentUser.name, repliedById: currentUser.id, repliedAt: Date.now() });
 
       input.value = "";
       renderPrayerAdminList();
@@ -537,10 +535,10 @@ function bindEvents() {
       const item       = interests.find(i => i.id === interestId);
 
       // Envia mensagem automática para o jovem
-      const threadId = threadIdFor(currentUser.name, userId);
       saveItem("next_messages", {
         id: `msg_${Date.now()}`,
-        threadId,
+        threadId: chatThreadId(userId, currentUser.id),
+        leaderId: currentUser.id,
         leaderName: currentUser.name,
         senderId: currentUser.id,
         senderName: currentUser.name,
