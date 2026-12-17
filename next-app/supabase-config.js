@@ -192,35 +192,6 @@ const NextAuth = (() => {
     localStorage.setItem(DATA_MODE_KEY, mode);
   }
 
-  const MOCK_USERS = [
-    { id: 'usr_0',  name: 'Secretaria Next',      email: 'admin@next.com',               password: 'next2025', role: 'admin',       initials: 'AD', ministryAccess: 'geral' },
-    { id: 'usr_1',  name: 'Pastor Roberval',       email: 'pastor.roberval@next.com',     password: 'next2025', role: 'pastor',      initials: 'PR', ministryAccess: 'pastoral' },
-    { id: 'usr_2',  name: 'Missionária Luciana',   email: 'missionaria.luciana@next.com', password: 'next2025', role: 'missionaria', initials: 'ML', ministryAccess: 'pastoral' },
-    { id: 'usr_3',  name: 'Davi',                  email: 'davi@next.com',                password: 'next2025', role: 'lider',       initials: 'DA', ministryAccess: 'geral' },
-    { id: 'usr_4',  name: 'Dhara',                 email: 'dhara@next.com',               password: 'next2025', role: 'lider',       initials: 'DH', ministryAccess: 'geral' },
-    { id: 'usr_5',  name: 'Matheus',               email: 'matheus@next.com',             password: 'next2025', role: 'lider',       initials: 'MA', ministryAccess: 'geral' },
-    { id: 'usr_6',  name: 'Julya',                 email: 'julya@next.com',               password: 'next2025', role: 'lider',       initials: 'JU', ministryAccess: 'geral' },
-    { id: 'usr_7',  name: 'João Victor',           email: 'jovem@next.com',               password: 'next2025', role: 'jovem',       initials: 'JV', hasServo: false, age: 16, phone: '', responsible: 'Ana Costa' },
-    { id: 'usr_8',  name: 'Maria Santos',          email: 'maria@next.com',               password: 'next2025', role: 'jovem',       initials: 'MS', hasServo: true,  servoType: ["Servo"], age: 15 },
-    { id: 'usr_9',  name: 'Pedro Lima',            email: 'pedro@next.com',               password: 'next2025', role: 'jovem',       initials: 'PL', hasServo: false, age: 17 },
-    { id: 'usr_10', name: 'Beatriz Rocha',         email: 'bia@next.com',                 password: 'next2025', role: 'jovem',       initials: 'BR', hasServo: false, age: 14 },
-    { id: 'usr_11', name: 'Ana Costa',             email: 'responsavel@next.com',         password: 'next2025', role: 'responsavel', initials: 'AC', childName: 'João Victor' },
-    { id: 'usr_12', name: 'Ana Ruth',              email: 'ana.ruth@next.com',            password: 'next2025', role: 'sublider',    initials: 'AR', hasServo: true,  servoType: ["Servo"] },
-    { id: 'usr_13', name: 'Lucas Almeida',         email: 'lucas@next.com',               password: 'next2025', role: 'jovem',       initials: 'LA', hasServo: true,  servoType: ["Servo"], age: 16 },
-    { id: 'usr_14', name: 'Camila Oliveira',       email: 'camila@next.com',              password: 'next2025', role: 'jovem',       initials: 'CO', hasServo: true,  servoType: ["Integracao"], age: 17 },
-    { id: 'usr_15', name: 'Samuel Ribeiro',        email: 'samuel@next.com',              password: 'next2025', role: 'jovem',       initials: 'SR' },
-    { id: 'usr_18', name: 'Gabriel Mendes',        email: 'gabriel@next.com',             password: 'next2025', role: 'jovem',       initials: 'GM', hasServo: true,  servoType: ["Servo", "Integracao", "Intercessao"], age: 21 },
-    { id: 'usr_19', name: 'Letícia Souza',         email: 'leticia@next.com',             password: 'next2025', role: 'jovem',       initials: 'LS', hasServo: true,  servoType: ["Integracao", "Intercessao"], age: 16 },
-    { id: 'usr_20', name: 'Pedro',                 email: 'pedro.integracao@next.com',    password: 'next2025', role: 'sublider',    initials: 'PE' },
-    { id: 'usr_21', name: 'Julyana',               email: 'julyana@next.com',       password: 'next2025', role: 'sublider',    initials: 'JL' },
-    { id: 'usr_22', name: 'Karol',                 email: 'karol@next.com',               password: 'next2025', role: 'sublider',    initials: 'KA' },
-    { id: 'usr_23', name: 'Thaís',                 email: 'thais@next.com',               password: 'next2025', role: 'sublider',    initials: 'TH' },
-    { id: 'usr_24', name: 'Vitin',                 email: 'vitin@next.com',               password: 'next2025', role: 'sublider',    initials: 'VI' },
-    { id: 'usr_25', name: 'Rafael Dias',           email: 'rafael@next.com',              password: 'next2025', role: 'jovem',       initials: 'RD', hasServo: true,  servoType: ["Servo", "Integracao"], age: 19 },
-    { id: 'usr_26', name: 'Bianca Torres',         email: 'bianca@next.com',              password: 'next2025', role: 'jovem',       initials: 'BT', hasServo: true,  servoType: ["Servo"], age: 18 },
-    { id: 'usr_27', name: 'Thiago Pires',          email: 'thiago@next.com',              password: 'next2025', role: 'jovem',       initials: 'TP', hasServo: true,  servoType: ["Servo"], age: 20 },
-  ];
-
   async function login(email, password) {
     // Verificação de rate limiting
     if (NextSecurity.isLockedOut()) {
