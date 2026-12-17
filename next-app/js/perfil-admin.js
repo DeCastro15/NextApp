@@ -399,6 +399,7 @@ function renderAdminLists() {
   renderApplicationsList();
   if (!canManage()) return;
   renderGuardians();
+  renderCreateAccountPanel();
   renderPendingAccounts();
   renderDeletionRequests();
   renderEventAudienceOptions();

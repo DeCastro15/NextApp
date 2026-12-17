@@ -80,6 +80,8 @@ async function boot() {
   }
   setView(views.find((view) => view.classList.contains("active") && canView(view.id))?.id || allowedViews()[0]);
 
+  enforcePasswordChange();
+
   const approvalNotice = document.getElementById('approvalNotice');
   if (approvalNotice) approvalNotice.hidden = isApprovedAccount();
 

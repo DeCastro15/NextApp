@@ -43,6 +43,7 @@ function renderPrivacyPanel() {
         Para corrigir algum dado, edite o seu perfil nesta tela.</p>
     </div>
     <div class="profile-access-links">
+      <button class="ghost-button" type="button" data-privacy="password">🔑 Trocar senha</button>
       <button class="ghost-button" type="button" data-privacy="export">⬇️ Baixar meus dados</button>
       ${requested
         ? '<button class="ghost-button" type="button" data-privacy="cancel">Cancelar pedido de exclusão</button>'
@@ -53,6 +54,7 @@ function renderPrivacyPanel() {
 
   panel.onclick = async (e) => {
     const action = e.target.closest('[data-privacy]')?.dataset.privacy;
+    if (action === 'password') return openPasswordModal(false);
     if (action === 'export') return exportMyData();
     if (action === 'delete') {
       if (!confirm('Pedir a exclusão da sua conta e dos seus dados? A liderança geral vai concluir o pedido, e isso não pode ser desfeito depois.')) return;

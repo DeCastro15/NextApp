@@ -842,6 +842,7 @@ input[type="number"],
 input[type="date"],
 input[type="tel"],
 input[type="email"],
+input[type="password"],
 input[type="file"],
 select {
   width: 100%;
@@ -862,6 +863,7 @@ input[type="number"]:focus,
 input[type="date"]:focus,
 input[type="tel"]:focus,
 input[type="email"]:focus,
+input[type="password"]:focus,
 input[type="file"]:focus,
 select:focus {
   border-color: var(--blue);
@@ -3183,3 +3185,16 @@ body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: 
 
 /* Montar escalas: "Excluir esta escala" só aparece quando já existe escala para o dia */
 #deleteScaleBtn[hidden] { display: none; }
+
+/* Gestão → Cadastrar servo e janela de troca de senha */
+.create-account-panel[hidden] { display: none; }
+.create-account-form { display: grid; gap: 12px; }
+.temp-password-row { display: flex; gap: 8px; align-items: center; }
+.temp-password-row input { flex: 1; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.create-account-teams { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.create-account-teams legend { font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
+.create-account-teams .toggle-row { flex: 1; min-width: 110px; }
+.created-account { margin-top: 12px; }
+.created-account .temp-password { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.created-account .small-badge { justify-self: start; white-space: normal; }
+.password-modal { max-width: 420px; }

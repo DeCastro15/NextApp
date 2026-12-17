@@ -341,7 +341,26 @@ const NextAuth = (() => {
     return source.map(({ password, ...u }) => u);
   }
 
-  return { login, logout, currentUser, updateSession, getMockUsers, MOCK_USERS, register, resetPassword };
+  // Troca a senha de quem está logado (senha provisória ou troca normal em Configurações).
+  async function changePassword(newPassword) {
+    const pass = String(newPassword || '');
+    if (pass.length < 8 || pass.length > 72) throw new Error('A senha precisa ter de 8 a 72 caracteres.');
+    const me = currentUser();
+    if (!me) throw new Error('Sessão expirada. Entre novamente.');
+    if (supabaseClient) {
+      const { error } = await supabaseClient.auth.updateUser({ password: pass });
+      if (error) throw new Error(/different|same/i.test(error.message)
+        ? 'A nova senha precisa ser diferente da atual.' : 'Não foi possível trocar a senha. Tente novamente.');
+    } else {
+      // Modo de teste: a senha fica só neste navegador.
+      const users = NextDB.getAll('next_users');
+      const mine = users.find((u) => u.id === me.id);
+      if (mine) { mine.password = pass; localStorage.setItem('next_users', JSON.stringify(users)); }
+    }
+    return true;
+  }
+
+  return { login, logout, currentUser, updateSession, getMockUsers, MOCK_USERS, register, resetPassword, changePassword };
 })();
 
 // ---------------------------------------------------------------------------
@@ -497,7 +516,83 @@ const NextDB = (() => {
     await Promise.all([...CLOUD_TABLES, 'next_settings'].map(pullTable));
   }
 
-  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto };
+  // ── LGPD ──
+  // O responsável vinculado autoriza a participação do menor (no servidor, só por esta função).
+  async function guardianConsent(childId, guardianId) {
+    if (supabaseClient) {
+      const { error } = await supabaseClient.rpc('nx_guardian_consent', { p_child: childId });
+      if (error) { reportCloudError('next_users', error); return false; }
+    }
+    const users = getAll('next_users');
+    const child = users.find((u) => u.id === childId);
+    if (child) Object.assign(child, { guardianConsentAt: Date.now(), guardianConsentBy: guardianId });
+    localStorage.setItem('next_users', JSON.stringify(users));
+    return true;
+  }
+
+  // Exclusão definitiva de uma conta e dos dados ligados a ela (liderança geral, com pedido feito).
+  async function eraseUser(userId) {
+    if (supabaseClient) {
+      const { data: files } = await supabaseClient.storage.from(PHOTO_BUCKET).list(userId);
+      if (files?.length) await supabaseClient.storage.from(PHOTO_BUCKET).remove(files.map((f) => `${userId}/${f.name}`));
+      const { error } = await supabaseClient.rpc('nx_delete_user', { p_user: userId });
+      if (error) { reportCloudError('next_users', error); return false; }
+      await syncFromCloud();
+      return true;
+    }
+    // Modo de teste: a mesma limpeza, só no navegador.
+    const mine = (item) => item.id === userId || item.userId === userId || item.senderId === userId
+      || String(item.threadId || '').includes(userId);
+    CLOUD_TABLES.forEach((table) => {
+      let items = getAll(table);
+      if (table === 'next_users') {
+        items = items.filter((u) => u.id !== userId).map((u) => (u.guardianId === userId
+          ? { ...u, guardianId: null, guardianState: 'pending', guardianConsentAt: null, guardianConsentBy: null } : u));
+      } else if (table === 'next_scales') {
+        items = items.map((sc) => ({ ...sc, assignments: (sc.assignments || []).filter((a) => a.userId !== userId) }));
+      } else if (table === 'next_coordinations') {
+        items = items.map((c) => ({ ...c, coordinatorIds: (c.coordinatorIds || []).filter((id) => id !== userId) }));
+      } else {
+        items = items.filter((item) => !mine(item));
+      }
+      localStorage.setItem(table, JSON.stringify(items));
+    });
+    return true;
+  }
+
+  // Conta criada pela liderança geral (Gestão → Cadastrar servo), com senha provisória.
+  // Na nuvem quem cria é a função do servidor "nx-create-user"; no modo de teste, o navegador.
+  async function createAccount({ name, email, password, birthday, phone }) {
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.functions.invoke('nx-create-user', {
+        body: { name, email, password, birthday, phone },
+      });
+      if (error) {
+        let message = 'Não foi possível criar a conta. Verifique a conexão e tente de novo.';
+        try { message = (await error.context.json()).error || message; } catch { /* sem detalhe */ }
+        throw new Error(message);
+      }
+      await pullTable('next_users');
+      return data;
+    }
+    const users = getAll('next_users');
+    if ([...users, ...NextAuth.MOCK_USERS].some((u) => u.email === email)) throw new Error('Já existe uma conta com esse e-mail.');
+    const [y, m, d] = birthday.split('-').map(Number);
+    const now = new Date();
+    const age = now.getFullYear() - y - ((now.getMonth() + 1 > m || (now.getMonth() + 1 === m && now.getDate() >= d)) ? 0 : 1);
+    const minor = age < 18;
+    const me = NextAuth.currentUser();
+    const id = `usr_${Date.now()}`;
+    users.push({
+      id, name, email, password, role: 'jovem', hasServo: false, servoType: [], birthday, age,
+      ...(phone ? { phone } : {}), mustChangePassword: true, createdAt: Date.now(), createdBy: me?.name || '',
+      ...(minor ? {} : { approved: true, approvedAt: Date.now(), approvedBy: me?.name || '' }),
+    });
+    localStorage.setItem('next_users', JSON.stringify(users));
+    return { id, minor };
+  }
+
+  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount };
 })();
 
 // ---------------------------------------------------------------------------
