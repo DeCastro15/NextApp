@@ -265,22 +265,38 @@ function getServoStats(userId,vis=visibleCoordIds(),range=null){
 
 // Cultos de um servo nas equipes visíveis. Por data: serviu (escala) > cultuou (chamada da equipe) > faltou.
 // Ausência na escala conta como falta no culto; cancelamentos não contam.
-function getCultoSummary(userId, vis = visibleCoordIds()) {
+// Marcas de culto por pessoa e data: { userId: { iso: [{ kind, note }] } }.
+// Escala vale como "serviu" ou falta; a chamada da equipe vale como "cultuou" ou falta.
+function collectCultoMarks(vis = visibleCoordIds(), onlyUserId = '') {
   const scales = new Map(getAll('next_scales', []).filter(s => vis.includes(s.dept)).map(s => [s.id, s]));
-  const byDate = {};
-  const mark = (iso, kind, note = '') => { if (iso) (byDate[iso] ||= []).push({ kind, note }); };
-  getAll('next_attendance', []).filter(a => a.userId === userId).forEach(a => {
+  const out = {};
+  const mark = (userId, iso, kind, note = '') => {
+    if (!iso) return;
+    ((out[userId] ||= {})[iso] ||= []).push({ kind, note });
+  };
+  getAll('next_attendance', []).forEach(a => {
+    if (onlyUserId && a.userId !== onlyUserId) return;
     if (a.kind === 'culto') {
-      if (vis.includes(a.dept)) mark(a.serviceDate, a.status === 'presente' ? 'cultuou' : 'faltou');
+      if (vis.includes(a.dept)) mark(a.userId, a.serviceDate, a.status === 'presente' ? 'cultuou' : 'faltou');
       return;
     }
     const scale = scales.get(a.scaleId), st = attStatus(a);
     if (!scale || st === 'cancelado') return;
-    mark(scaleIso(scale), st === 'serviu' ? 'serviu' : 'faltou', st === 'serviu' ? '' : 'escalado · ' + ATT_STATUS[st].label.toLowerCase());
+    mark(a.userId, scaleIso(scale), st === 'serviu' ? 'serviu' : 'faltou', st === 'serviu' ? '' : 'escalado · ' + ATT_STATUS[st].label.toLowerCase());
   });
+  return out;
+}
+
+// No mesmo culto vale o melhor registro: serviu > cultuou > faltou.
+function cultoKindOf(marks) {
+  return ['serviu', 'cultuou', 'faltou'].find(k => marks.some(m => m.kind === k));
+}
+
+function getCultoSummary(userId, vis = visibleCoordIds()) {
+  const byDate = collectCultoMarks(vis, userId)[userId] || {};
   const out = { faltou: [], cultuou: [], serviu: [] };
   Object.entries(byDate).forEach(([iso, marks]) => {
-    const kind = ['serviu', 'cultuou', 'faltou'].find(k => marks.some(m => m.kind === k));
+    const kind = cultoKindOf(marks);
     out[kind].push({ iso, note: kind === 'faltou' ? (marks.find(m => m.note)?.note || '') : '' });
   });
   Object.values(out).forEach(list => list.sort((a, b) => b.iso.localeCompare(a.iso)));

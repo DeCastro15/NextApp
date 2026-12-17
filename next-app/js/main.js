@@ -63,7 +63,7 @@ async function boot() {
 
   const renders = [renderNotices,
     renderGroupList, renderGroupChat, renderChecklist,
-    renderFeed, renderDailyVerse, renderBirthdays,
+    renderFeed, renderDailyVerse, renderBirthdays, renderCallReminder,
     renderCalendar, renderContent, renderShop,
     renderMyPrayers, cleanOldBRPosts, renderBibleRats,
     renderCultStatus, renderChatContacts, renderYoungChat,
@@ -73,7 +73,7 @@ async function boot() {
     () => { if (typeof renderAdminLists === 'function') renderAdminLists(); },
     () => fillProfileForm(getProfileFromStorage()),
     renderPerfil,
-    renderPrivacyPanel, renderGuardianConsents,
+    renderPrivacyPanel, renderPushPanel, renderGuardianConsents,
   ];
   for (const fn of renders) {
     try { fn(); } catch (e) { console.error('[boot render]', fn.name || fn.toString().slice(0,40), e); }
@@ -125,7 +125,7 @@ async function boot() {
     updatePrayerBadge();
     if (active.id === 'oracao') renderMyPrayers();
     if (active.id === 'gestao') renderPrayerAdminList();
-    if (active.id === 'home') { renderFeed(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); }
+    if (active.id === 'home') { renderFeed(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); renderCallReminder(); }
     if (active.id === 'agenda') renderCalendar();
   }, 15000);
 }

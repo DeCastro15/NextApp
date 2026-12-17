@@ -304,6 +304,61 @@ function saveServingAttendance(scale, userId, status, users) {
   }
 }
 
+// ── Lembrete de chamada (Início) ──
+// Coordenador que ainda não fez a chamada do último sábado de culto vê um aviso no Início.
+const CULTO_START_HOUR = 19;
+
+function lastCultoIso(now = new Date()) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0);
+  const isSaturday = now.getDay() === 6;
+  if (isSaturday && now.getHours() < CULTO_START_HOUR) d.setDate(d.getDate() - 7);
+  else d.setDate(d.getDate() - ((d.getDay() + 1) % 7));
+  return isoLocal(d);
+}
+
+function pendingCallDepts(iso = lastCultoIso()) {
+  const { coordIds } = getMinistryAccess();
+  if (!coordIds.length) return [];
+  const att = getAll('next_attendance', []);
+  const scales = getAll('next_scales', []);
+  return coordIds.filter(dept => {
+    const hasTeam = getUsers().some(u => u.hasServo && servantCoordIds(u).includes(dept));
+    if (!hasTeam) return false;
+    const scaleIds = new Set(scales.filter(s => s.dept === dept && scaleIso(s) === iso).map(s => s.id));
+    return !att.some(a => a.id?.startsWith(`cul_${iso}_${dept}_`) || scaleIds.has(a.scaleId));
+  });
+}
+
+function renderCallReminder() {
+  const card = document.getElementById('callReminderCard');
+  if (!card) return;
+  const iso = lastCultoIso();
+  const pending = pendingCallDepts(iso);
+  card.hidden = !pending.length;
+  if (!pending.length) { card.innerHTML = ''; return; }
+  const names = pending.map(id => escapeHtml(coordName(id))).join(', ');
+  card.innerHTML = `
+    <span class="call-reminder-icon" aria-hidden="true">✅</span>
+    <div class="call-reminder-text">
+      <p class="eyebrow">Lembrete de chamada</p>
+      <strong>Falta a chamada do culto de ${formatIsoDate(iso)}</strong>
+      <span>${pending.length > 1 ? 'Equipes' : 'Equipe'}: ${names}</span>
+    </div>
+    <button class="primary-button" type="button" data-call-dept="${escapeHtml(pending[0])}" data-call-date="${iso}">Fazer chamada</button>`;
+  card.querySelector('button').onclick = e => openCallFor(e.currentTarget.dataset.callDate, e.currentTarget.dataset.callDept);
+}
+
+function openCallFor(iso, dept) {
+  setView('servos');
+  document.querySelector('.servos-tab[data-stab="presenca"]')?.click();
+  const dateSel = document.getElementById('presencaDateSelect');
+  const deptSel = document.getElementById('presencaDeptSelect');
+  if (!dateSel || !deptSel) return;
+  if ([...dateSel.options].some(o => o.value === iso)) dateSel.value = iso;
+  if ([...deptSel.options].some(o => o.value === dept)) deptSel.value = dept;
+  dateSel.onchange?.();
+}
+
 function renderPresencaPanel() {
   const dateSel = document.getElementById('presencaDateSelect');
   const deptSel = document.getElementById('presencaDeptSelect');

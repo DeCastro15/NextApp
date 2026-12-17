@@ -149,7 +149,7 @@ const NextAuth = (() => {
 
     if (!cleanName || cleanName.length < 2)          throw new Error('Nome inválido.');
     if (!NextSecurity.isValidEmail(cleanEmail))       throw new Error('E-mail inválido.');
-    if (!cleanPass || cleanPass.length < 6)           throw new Error('A senha deve ter ao menos 6 caracteres.');
+    if (cleanPass.length < 8 || cleanPass.length > 72) throw new Error('A senha precisa ter de 8 a 72 caracteres.');
 
     if (FORCE_MOCK_DB) {
       const storedUsers = NextDB.getAll('next_users');
@@ -270,6 +270,14 @@ const NextAuth = (() => {
   }
 
   async function logout() {
+    // Este aparelho para de receber as notificações da conta que está saindo.
+    try {
+      const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+      if (sub && supabaseClient) {
+        await supabaseClient.rpc('nx_push_unsubscribe', { p_endpoint: sub.endpoint });
+        await sub.unsubscribe();
+      }
+    } catch { /* sai mesmo sem rede */ }
     try { await supabaseClient?.auth.signOut(); } catch { /* sai mesmo sem rede */ }
     localStorage.removeItem(SESSION_KEY);
     // Não deixa dados ministeriais de uma pessoa no aparelho para a próxima.

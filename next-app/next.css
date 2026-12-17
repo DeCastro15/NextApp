@@ -3198,3 +3198,30 @@ body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: 
 .created-account .temp-password { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
 .created-account .small-badge { justify-self: start; white-space: normal; }
 .password-modal { max-width: 420px; }
+
+/* Início · lembrete de chamada (coordenadores) */
+.call-reminder { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); border-left: 4px solid #10b981; border-radius: var(--radius); background: var(--surface); padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(13,17,23,0.05); }
+.call-reminder[hidden] { display: none; }
+.call-reminder-icon { font-size: 1.4rem; }
+.call-reminder-text { flex: 1; min-width: 180px; display: grid; gap: 2px; }
+.call-reminder-text .eyebrow { margin: 0; color: #10b981; }
+.call-reminder-text strong { font-size: 0.94rem; color: var(--ink); }
+.call-reminder-text span { font-size: 0.82rem; color: var(--muted); }
+.call-reminder .primary-button { min-height: 42px; padding: 0 16px; }
+
+/* Início · aniversariantes (liderança) */
+.birthday-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.birthday-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.birthday-list li:first-child { border-top: 0; padding-top: 0; }
+.birthday-list strong { display: block; font-size: 0.92rem; color: var(--ink); }
+.birthday-list span { font-size: 0.8rem; color: var(--muted); }
+.birthday-wa { flex-shrink: 0; font-size: 0.8rem; font-weight: 800; color: #128c4a; text-decoration: none; border: 1.5px solid currentColor; border-radius: 999px; padding: 5px 12px; }
+.birthday-wa:hover { background: rgba(18,140,74,0.08); }
+
+/* Configurações · notificações */
+.push-switch { display: flex !important; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; }
+.push-switch input, .push-topics input { width: 18px; height: 18px; min-height: 0; accent-color: var(--blue); flex-shrink: 0; }
+.push-topics { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.push-topics legend { font-size: 0.8rem; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
+.push-topics label { display: flex !important; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 500; }
+.push-topics[disabled] { opacity: 0.55; }

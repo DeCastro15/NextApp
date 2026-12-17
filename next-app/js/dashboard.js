@@ -73,6 +73,7 @@ function renderLeaderDashboard() {
     if (!key) return;
     dashState[key] = e.target.value;
     renderLeaderDashboard();
+    if (key === 'area') renderCultoDashboard();
   };
 
   const all = dashRows(access);
@@ -142,6 +143,136 @@ function renderLeaderDashboard() {
   };
 }
 
+// ══════════════════════════════════════════════════
+//  PRESENÇA NOS CULTOS
+//  Por sábado: quantos servos serviram, cultuaram (só presença) ou faltaram.
+//  Mesma regra da ficha: no mesmo culto vale serviu > cultuou > faltou.
+//  Usa o filtro "Coordenação" do painel acima.
+// ══════════════════════════════════════════════════
+const CULTO_KINDS = [
+  { key: 'serviu',  label: 'Serviu' },
+  { key: 'cultuou', label: 'Cultuou' },
+  { key: 'faltou',  label: 'Faltou' },
+];
+let cultoDashRange = 8;
+
+function cultoDashDates(count) {
+  const out = [];
+  const d = new Date(lastCultoIso() + 'T12:00:00');
+  for (let i = 0; i < count; i++) { out.unshift(isoLocal(d)); d.setDate(d.getDate() - 7); }
+  return out;
+}
+
+// Contagem por data para um grupo de servos, olhando só as equipes informadas.
+function cultoCounts(users, depts, dates) {
+  const marks = collectCultoMarks(depts);
+  return dates.map(iso => {
+    const row = { iso, serviu: 0, cultuou: 0, faltou: 0, sem: 0 };
+    users.forEach(u => {
+      const list = marks[u.id]?.[iso];
+      row[list ? cultoKindOf(list) : 'sem']++;
+    });
+    return row;
+  });
+}
+
+const cultoRate = r => {
+  const marked = r.serviu + r.cultuou + r.faltou;
+  return marked ? Math.round((r.serviu + r.cultuou) / marked * 100) : null;
+};
+const sumCulto = rows => rows.reduce((t, r) => ({
+  serviu: t.serviu + r.serviu, cultuou: t.cultuou + r.cultuou, faltou: t.faltou + r.faltou, sem: t.sem + r.sem,
+}), { serviu: 0, cultuou: 0, faltou: 0, sem: 0 });
+
+function renderCultoDashboard(access = getMinistryAccess()) {
+  const el = document.getElementById('cultoDash');
+  if (!el) return;
+  const vis = visibleCoordIds(access);
+  const depts = dashState.area ? [dashState.area] : vis;
+  const users = visibleServants(access).filter(u => servantCoordIds(u).some(t => depts.includes(t)));
+  const dates = cultoDashDates(cultoDashRange);
+  const rows = cultoCounts(users, depts, dates);
+  const total = sumCulto(rows);
+  const withCall = rows.filter(r => r.serviu + r.cultuou + r.faltou > 0).length;
+  const rate = cultoRate(total);
+  const max = Math.max(users.length, 1);
+  const short = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  const tip = r => `${formatIsoDate(r.iso)} · Serviu ${r.serviu} · Cultuou ${r.cultuou} · Faltou ${r.faltou}${r.sem ? ` · Sem registro ${r.sem}` : ''}`;
+
+  const teams = getCoordinations().filter(c => depts.includes(c.id));
+  const teamRows = teams.map(c => {
+    const members = users.filter(u => servantCoordIds(u).includes(c.id));
+    return { name: c.name, members: members.length, ...sumCulto(cultoCounts(members, [c.id], dates)) };
+  });
+
+  el.innerHTML = `
+    <div class="culto-dash-head">
+      <span>${users.length} ${users.length === 1 ? 'servo' : 'servos'} ${dashState.area ? 'em ' + escapeHtml(coordName(dashState.area)) : 'nas equipes visíveis'}</span>
+      <label class="ficha-field">Período<select data-culto-range>
+        ${[4, 8, 12].map(n => `<option value="${n}" ${n === cultoDashRange ? 'selected' : ''}>Últimos ${n} sábados</option>`).join('')}
+      </select></label>
+    </div>
+    <div class="dash-kpis">
+      <div class="servo-stat-card"><div class="stat-label">Presença média</div><div class="stat-num">${rate == null ? '—' : rate + '%'}</div></div>
+      <div class="servo-stat-card"><div class="stat-label">Cultos com chamada</div><div class="stat-num">${withCall} de ${dates.length}</div></div>
+      <div class="servo-stat-card"><div class="stat-label">Faltas no período</div><div class="stat-num">${total.faltou}</div></div>
+    </div>
+    <section class="dash-box">
+      <h3>Presença por sábado</h3>
+      <div class="culto-legend">${CULTO_KINDS.map(k => `<span><i class="culto-swatch culto-${k.key}" aria-hidden="true"></i>${k.label}</span>`).join('')}</div>
+      <div class="culto-chart" role="group" aria-label="Presença por sábado; a tabela abaixo traz os mesmos números">
+        <div class="culto-grid" aria-hidden="true"><span>${max}</span><span>0</span></div>
+        <div class="culto-cols${rows.length > 8 ? ' is-dense' : ''}">
+          ${rows.map(r => {
+            const pct = cultoRate(r);
+            const segs = CULTO_KINDS.filter(k => r[k.key] > 0);
+            return `<div class="culto-col" tabindex="0" data-tip="${escapeHtml(tip(r))}" aria-label="${escapeHtml(tip(r))}">
+              <span class="culto-top">${pct == null ? '' : pct + '%'}</span>
+              <div class="culto-plot">
+                <div class="culto-stack">${segs.map(k =>
+                  `<div class="culto-seg culto-${k.key}" style="height:${(r[k.key] / max * 100).toFixed(2)}%"></div>`).join('')}</div>
+              </div>
+              <span class="culto-x">${short(r.iso)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="culto-tip" role="tooltip" hidden></div>
+      </div>
+      ${withCall ? '' : '<p class="safety-note">Nenhuma chamada registrada neste período.</p>'}
+      <details class="culto-table">
+        <summary>Ver em tabela</summary>
+        <table class="dash-table"><thead><tr><th>Sábado</th><th>Serviu</th><th>Cultuou</th><th>Faltou</th><th>Sem registro</th><th>Presença</th></tr></thead>
+        <tbody>${rows.slice().reverse().map(r => `<tr><td>${formatIsoDate(r.iso)}</td><td>${r.serviu}</td><td>${r.cultuou}</td><td>${r.faltou}</td><td>${r.sem}</td><td>${cultoRate(r) == null ? '—' : cultoRate(r) + '%'}</td></tr>`).join('')}</tbody></table>
+      </details>
+    </section>
+    <section class="dash-box" style="margin-top:12px;">
+      <h3>Por equipe no período</h3>
+      ${teamRows.length ? `<table class="dash-table"><thead><tr><th>Equipe</th><th>Servos</th><th>Serviu</th><th>Cultuou</th><th>Faltou</th><th>Presença</th></tr></thead>
+      <tbody>${teamRows.map(t => `<tr><td>${escapeHtml(t.name)}</td><td>${t.members}</td><td>${t.serviu}</td><td>${t.cultuou}</td><td>${t.faltou}</td><td>${cultoRate(t) == null ? '—' : cultoRate(t) + '%'}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="safety-note">Nenhuma equipe neste filtro.</p>'}
+    </section>`;
+
+  el.querySelector('[data-culto-range]').onchange = e => { cultoDashRange = Number(e.target.value); renderCultoDashboard(); };
+
+  // Dica ao passar o mouse ou focar uma coluna (a coluna inteira é a área de toque).
+  const chart = el.querySelector('.culto-chart');
+  const tipEl = chart.querySelector('.culto-tip');
+  const show = col => {
+    tipEl.textContent = col.dataset.tip;
+    tipEl.hidden = false;
+    const c = chart.getBoundingClientRect(), r = col.getBoundingClientRect();
+    const left = Math.min(Math.max(r.left - c.left + r.width / 2 - tipEl.offsetWidth / 2, 0), c.width - tipEl.offsetWidth);
+    tipEl.style.left = left + 'px';
+  };
+  const hide = () => { tipEl.hidden = true; };
+  chart.querySelectorAll('.culto-col').forEach(col => {
+    col.addEventListener('pointerenter', () => show(col));
+    col.addEventListener('focus', () => show(col));
+    col.addEventListener('pointerleave', hide);
+    col.addEventListener('blur', hide);
+  });
+}
+
 (function injectDashStyles() {
   if (document.getElementById('dash-styles')) return;
   const style = document.createElement('style');
@@ -163,6 +294,35 @@ function renderLeaderDashboard() {
     .dash-table th { text-align:left; color:var(--muted); font-weight:700; padding:6px 4px; border-bottom:1px solid var(--line); }
     .dash-table td { padding:8px 4px; border-bottom:1px solid var(--line); }
     @media (max-width:560px) { .dash-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    /* Presença nos cultos. Cores validadas (daltonismo) no claro e no escuro; os números
+       também ficam na tabela, então a cor nunca é a única forma de leitura. */
+    #cultoDash { --culto-serviu:#257de0; --culto-cultuou:#00b894; --culto-faltou:#f47230; }
+    body.dark-mode #cultoDash { --culto-serviu:#338ced; --culto-cultuou:#00a888; --culto-faltou:#e76624; }
+    .culto-dash-head { display:flex; align-items:end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; color:var(--muted); font-size:0.86rem; }
+    .culto-dash-head .ficha-field { min-width:180px; }
+    .culto-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:0.8rem; color:var(--ink); }
+    .culto-legend span { display:inline-flex; align-items:center; gap:6px; }
+    .culto-swatch { width:10px; height:10px; border-radius:3px; display:inline-block; }
+    .culto-serviu { background:var(--culto-serviu); }
+    .culto-cultuou { background:var(--culto-cultuou); }
+    .culto-faltou { background:var(--culto-faltou); }
+    .culto-chart { position:relative; display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; padding-top:28px; }
+    .culto-grid { display:flex; flex-direction:column; justify-content:space-between; font-size:0.7rem; color:var(--muted); height:160px; margin-top:18px; text-align:right; }
+    .culto-cols { min-width:0; display:flex; align-items:stretch; gap:4px; border-bottom:1px solid var(--line); }
+    .culto-col { flex:1; min-width:0; display:grid; grid-template-rows:18px 160px 22px; justify-items:center; border-radius:6px; outline:none; cursor:default; }
+    .culto-col:hover, .culto-col:focus-visible { background:rgba(100,116,139,0.08); }
+    .culto-col:focus-visible { box-shadow:0 0 0 2px var(--blue); }
+    .culto-top { font-size:0.72rem; font-weight:700; color:var(--muted); align-self:end; }
+    .culto-plot { width:100%; height:160px; display:flex; justify-content:center; align-items:flex-end; }
+    .culto-stack { width:min(28px,70%); height:100%; display:flex; flex-direction:column-reverse; gap:2px; }
+    .culto-seg { min-height:3px; }
+    .culto-stack .culto-seg:last-child { border-radius:4px 4px 0 0; }
+    .culto-x { font-size:0.7rem; color:var(--muted); align-self:center; white-space:nowrap; }
+    .culto-tip { position:absolute; top:0; z-index:2; max-width:100%; padding:6px 10px; border-radius:8px; background:var(--ink); color:var(--surface); font-size:0.76rem; font-weight:600; pointer-events:none; white-space:nowrap; }
+    .culto-table summary { cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--blue); }
+    .culto-table table { margin-top:8px; }
+    @media (max-width:560px) { .culto-cols { gap:2px; } .culto-x, .culto-top { font-size:0.6rem; } .culto-tip { white-space:normal; }
+      .culto-cols.is-dense .culto-top { visibility:hidden; } .culto-cols.is-dense .culto-col:nth-child(even) .culto-x { visibility:hidden; } }
   `;
   document.head.appendChild(style);
 })();
@@ -170,6 +330,7 @@ function renderLeaderDashboard() {
 // ── Dashboard ──
 function renderServoDashboard() {
   renderLeaderDashboard();
+  renderCultoDashboard();
   const summaryEl = document.getElementById('dashboardSummary');
   const byServoEl = document.getElementById('dashboardByServo');
   const byCultEl = document.getElementById('dashboardByCult');

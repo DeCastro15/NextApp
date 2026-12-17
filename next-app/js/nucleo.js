@@ -958,29 +958,35 @@ function renderFeed() {
     .join("");
 }
 
+// Próximo aniversário a partir de hoje (atravessa a virada do ano).
+function nextBirthdayInfo(user, today = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(user?.birthday || ''));
+  if (!m) return null;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let date = new Date(start.getFullYear(), Number(m[2]) - 1, Number(m[3]));
+  if (date < start) date = new Date(start.getFullYear() + 1, Number(m[2]) - 1, Number(m[3]));
+  return {
+    date,
+    inDays: Math.round((date - start) / 86400000),
+    turns: date.getFullYear() - Number(m[1]),
+  };
+}
+
+function whatsappLink(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length === 10 || digits.length === 11) digits = '55' + digits;
+  return digits.length >= 12 ? `https://wa.me/${digits}` : '';
+}
+
 function renderBirthdays() {
   const container = document.querySelector('#birthdayCard');
   if (!container) return;
 
-  const now = new Date();
-  const todayMonth = now.getMonth() + 1;
-  const todayDay   = now.getDate();
-
-  // Janela de 7 dias
-  const upcoming = getUsers().filter(u => {
-    if (!u.birthday) return false;
-    const [, month, day] = u.birthday.split('-').map(Number);
-    if (!month || !day) return false;
-
-    const bdThisYear = new Date(now.getFullYear(), month - 1, day);
-    const diffMs = bdThisYear - new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diffDays = Math.round(diffMs / 86400000);
-    return diffDays >= 0 && diffDays <= 6;
-  }).sort((a, b) => {
-    const dayA = Number(a.birthday.split('-')[2]);
-    const dayB = Number(b.birthday.split('-')[2]);
-    return dayA - dayB;
-  });
+  // Janela de 7 dias (hoje + 6), inclusive na virada do ano.
+  const upcoming = getUsers()
+    .map(u => ({ user: u, info: nextBirthdayInfo(u) }))
+    .filter(x => x.info && x.info.inDays <= 6)
+    .sort((a, b) => a.info.inDays - b.info.inDays || String(a.user.name).localeCompare(String(b.user.name), 'pt-BR'));
 
   if (!upcoming.length) {
     container.style.display = 'none';
@@ -988,17 +994,38 @@ function renderBirthdays() {
   }
 
   container.style.display = 'block';
+
+  // Liderança: lista com nome, dia, idade que completa e atalho para o WhatsApp.
+  if (canSeeAttendance()) {
+    const when = info => info.inDays === 0 ? 'Hoje 🎉' : info.inDays === 1 ? 'Amanhã'
+      : info.date.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    container.innerHTML = `
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+        <span style="font-size:1.4rem;" aria-hidden="true">🎂</span>
+        <p class="eyebrow" style="margin:0;">Aniversariantes dos próximos 7 dias</p>
+      </div>
+      <ul class="birthday-list">
+        ${upcoming.map(({ user, info }) => {
+          const wa = whatsappLink(user.phone);
+          return `<li>
+            <div>
+              <strong>${escapeHtml(user.name)}</strong>
+              <span>${when(info)} · faz ${info.turns} anos</span>
+            </div>
+            ${wa ? `<a class="birthday-wa" href="${wa}" target="_blank" rel="noopener" aria-label="Mandar mensagem para ${escapeHtml(user.name)} no WhatsApp">WhatsApp</a>` : ''}
+          </li>`;
+        }).join('')}
+      </ul>`;
+    return;
+  }
+
   container.innerHTML = `
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
       <span style="font-size:1.4rem;">🎂</span>
       <div>
         <p class="eyebrow" style="margin:0;">Aniversariantes da semana</p>
         <p style="margin:4px 0 0; font-weight:700; font-size:0.94rem; color:var(--ink);">
-          ${upcoming.map(u => {
-            const [, month, day] = u.birthday.split('-').map(Number);
-            const isToday = Number(day) === todayDay && Number(month) === todayMonth;
-            return `${escapeHtml(u.name.split(' ')[0])}${isToday ? ' 🎉' : ` (dia ${day})`}`;
-          }).join(' · ')}
+          ${upcoming.map(({ user, info }) => `${escapeHtml(String(user.name).split(' ')[0])}${info.inDays === 0 ? ' 🎉' : ` (dia ${info.date.getDate()})`}`).join(' · ')}
         </p>
       </div>
     </div>

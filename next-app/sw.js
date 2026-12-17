@@ -1,7 +1,7 @@
 // Arquivos do próprio site: rede primeiro (sempre a versão publicada mais nova) e
 // cache só como reserva offline. Por isso não é mais preciso trocar a versão a cada deploy;
 // mude CACHE apenas se a lista ASSETS mudar.
-const CACHE = 'next-v14';
+const CACHE = 'next-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,9 @@ const ASSETS = [
   './reset-password.js',
   './sw-register.js',
   './js/celulas-dados.js',
+  './js/cadastro-etapas.js',
   './js/privacidade.js',
+  './js/notificacoes.js',
   './js/contas.js',
   './js/nucleo.js',
   './js/celulas.js',
@@ -77,4 +79,27 @@ self.addEventListener('fetch', event => {
 
   // Bibliotecas e fontes externas (versões fixas): cache primeiro.
   event.respondWith(caches.match(req).then(cached => cached || fetch(req)));
+});
+
+// Notificações (Web Push): enviadas pela Edge Function "nx-push".
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Next', {
+    body: data.body || '',
+    icon: './assets/next-logo.svg',
+    tag: data.tag || undefined,
+    data: { url: data.url || './next.html' },
+  }));
+});
+
+// Toque na notificação: volta para o app aberto ou abre um novo.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || './next.html', self.registration.scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) return open.focus();
+    return self.clients.openWindow(target);
+  }));
 });
