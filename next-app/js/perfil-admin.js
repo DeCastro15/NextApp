@@ -22,13 +22,9 @@ function getProfileInitials(name) {
   return initials(name || currentUser.name);
 }
 
-// Foto exibida do usuário atual: a enviada no perfil ou, só para contas de liderança,
-// a foto fixa da pasta assets/leaders (um jovem com nome parecido, ex.: "Davi de Castro",
-// não herda a foto de um líder).
+// Foto exibida do usuário atual: a enviada no perfil (sem foto, a tela mostra as iniciais).
 function getEffectivePhoto(profile) {
-  if (profile?.photo) return profile.photo;
-  if (!LEADER_ROLES.includes(currentUser.role)) return "";
-  return fixedLeaderPhoto(currentUser.name);
+  return profile?.photo || "";
 }
 
 function applyProfile(profile) {
@@ -36,8 +32,6 @@ function applyProfile(profile) {
   const age = profile.age ? `${profile.age} anos` : "13 a 17 anos";
   const role = profile.role || roleLabels[currentUser.role] || "Membro Next";
   const shortName = getProfileInitials(name);
-  // Foto fixa da pasta assets/leaders só para contas de liderança; um jovem com nome
-  // parecido (ex.: "Davi de Castro") não herda a foto de um líder.
   const effectivePhoto = getEffectivePhoto(profile);
   const settingsAvatar = document.querySelector("#settingsAvatar");
   const profilePill = document.querySelector(".profile-pill");

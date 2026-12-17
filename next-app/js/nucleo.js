@@ -169,21 +169,6 @@ const roleLabels = {
 
 // Cargos de liderança: aparecem no "Falar com a liderança" (o servidor usa a mesma regra).
 const LEADER_ROLES = ["lider", "pastor", "missionaria", "admin"];
-const leaderPhotos = {
-  Matheus: "assets/leaders/matheus.png",
-  Julya: "assets/leaders/julya.png",
-  Davi: "assets/leaders/davi.png",
-  Dhara: "assets/leaders/dhara.png",
-  "Pastor Roberval": "assets/leaders/pastor-roberval.png",
-  "Missionária Luciana": "assets/leaders/missionaria-luciana.png",
-};
-// Foto fixa (pasta assets/leaders) de uma conta de liderança, pelo nome.
-function fixedLeaderPhoto(name = "") {
-  const lower = String(name).toLowerCase();
-  const keys = Object.keys(leaderPhotos);
-  const key = keys.find(k => k.toLowerCase() === lower) || keys.find(k => lower.includes(k.toLowerCase()));
-  return key ? leaderPhotos[key] : "";
-}
 
 // Líderes do chat: contas de Líder, Pastor e Missionária (Pastor e Missionária primeiro).
 function chatLeaders() {
@@ -193,8 +178,9 @@ function chatLeaders() {
     .sort((a, b) => (order[a.role] ?? 2) - (order[b.role] ?? 2) || String(a.name).localeCompare(String(b.name), "pt-BR"));
 }
 
+// Foto do líder: a que ele enviou no perfil (sem foto, a tela mostra as iniciais).
 function leaderPhotoFor(user) {
-  return user?.photo || fixedLeaderPhoto(user?.name);
+  return user?.photo || "";
 }
 
 const cultStages = ["inativo", "Louvor", "Pregação", "Apelo", "Finalizado"];
