@@ -263,6 +263,41 @@ function getServoStats(userId,vis=visibleCoordIds(),range=null){
   return { served, absences, justified, unjustified: absences - justified, rate, assigned, occurrences };
 }
 
+// Cultos de um servo nas equipes visíveis. Por data: serviu (escala) > cultuou (chamada da equipe) > faltou.
+// Ausência na escala conta como falta no culto; cancelamentos não contam.
+function getCultoSummary(userId, vis = visibleCoordIds()) {
+  const scales = new Map(getAll('next_scales', []).filter(s => vis.includes(s.dept)).map(s => [s.id, s]));
+  const byDate = {};
+  const mark = (iso, kind, note = '') => { if (iso) (byDate[iso] ||= []).push({ kind, note }); };
+  getAll('next_attendance', []).filter(a => a.userId === userId).forEach(a => {
+    if (a.kind === 'culto') {
+      if (vis.includes(a.dept)) mark(a.serviceDate, a.status === 'presente' ? 'cultuou' : 'faltou');
+      return;
+    }
+    const scale = scales.get(a.scaleId), st = attStatus(a);
+    if (!scale || st === 'cancelado') return;
+    mark(scaleIso(scale), st === 'serviu' ? 'serviu' : 'faltou', st === 'serviu' ? '' : 'escalado · ' + ATT_STATUS[st].label.toLowerCase());
+  });
+  const out = { faltou: [], cultuou: [], serviu: [] };
+  Object.entries(byDate).forEach(([iso, marks]) => {
+    const kind = ['serviu', 'cultuou', 'faltou'].find(k => marks.some(m => m.kind === k));
+    out[kind].push({ iso, note: kind === 'faltou' ? (marks.find(m => m.note)?.note || '') : '' });
+  });
+  Object.values(out).forEach(list => list.sort((a, b) => b.iso.localeCompare(a.iso)));
+  return out;
+}
+
+// "Faltou x cultos | Cultuou em y cultos | Serviu em z cultos": cada item abre as datas.
+function cultoSummaryHtml(summary) {
+  const plural = n => `${n} ${n === 1 ? 'culto' : 'cultos'}`;
+  const item = (list, label) => `<details><summary>${label}</summary>${list.length
+    ? `<ul>${list.map(x => `<li>${formatIsoDate(x.iso)}${x.note ? ` · ${escapeHtml(x.note)}` : ''}</li>`).join('')}</ul>`
+    : '<ul><li>Nenhuma data.</li></ul>'}</details>`;
+  return `<div class="culto-summary">${item(summary.faltou, 'Faltou ' + plural(summary.faltou.length))}${
+    item(summary.cultuou, 'Cultuou em ' + plural(summary.cultuou.length))}${
+    item(summary.serviu, 'Serviu em ' + plural(summary.serviu.length))}</div>`;
+}
+
 function servoStatusBadge(status) {
   const s = SERVO_STATUS[status] || SERVO_STATUS.ativo;
   return `<span class="occurrence-badge" style="background:${s.bg};color:${s.color};border:1px solid ${s.color}33;">${escapeHtml(s.label)}</span>`;
@@ -472,7 +507,7 @@ function myMinistry(){
  return `<article class="ficha-readonly"><strong>${teamLabel(p.team)} · ${escapeHtml(p.role||'Função a definir')}</strong>
  <span>${servoStatusBadge(stateNext(f,p))} Desde ${formatIsoDate(p.start)}</span>
  Coordenação · ${escapeHtml(names.join(' e ')||'A definir')}
- <div>${stats.assigned} escala(s) · ${stats.served} presença(s) · ${stats.absences} falta(s) · ${stats.rate==null?'Sem chamadas':stats.rate+'% de presença'}</div></article>`;
+ ${canSeeAttendance()?`<div>${stats.assigned} escala(s) · ${stats.served} presença(s) · ${stats.absences} falta(s) · ${stats.rate==null?'Sem chamadas':stats.rate+'% de presença'}</div>`:''}</article>`;
  }).join('')}
  <h3>Próximas escalas</h3>${assignments.map(s=>({s,ev:events.find(e=>e.id===s.eventId)})).filter(({ev})=>ev&&parseEventDate(ev)>=new Date().setHours(0,0,0,0)).sort((a,b)=>parseEventDate(a.ev)-parseEventDate(b.ev)).map(({s,ev})=>`<article class="ficha-readonly">${escapeHtml(ev.title)} · ${ev.date} ${escapeHtml(ev.month)} · ${escapeHtml(ev.time)}<strong>${teamLabel(s.dept)} · ${escapeHtml(s.assignments.find(a=>a.userId===u.id).functionName)}</strong></article>`).join('')||'Nenhuma escala futura.'}</div>`;
 }
@@ -499,6 +534,7 @@ function openServoFicha(id,requested){
  const status=`<div class="ficha-readonly"><strong>${escapeHtml(live.map(t=>coordName(t.team)).join(' · ')||'Ficha arquivada')}</strong>
  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${card(stats.served,'Vezes que serviu')}${card(stats.absences,'Ausências em escala')}${card(stats.rate==null?'—':stats.rate+'%','Presença em escala')}</div>
  <small>${stats.assigned} escala(s) atribuída(s)${stats.rate==null?' · sem chamadas registradas':''}</small>
+ ${cultoSummaryHtml(getCultoSummary(id,all?vis:own.map(o=>o.team)))}
  ${isServoBlocked(id)?'<strong>Bloqueio em todas as equipes até '+new Date(isServoBlocked(id).until).toLocaleDateString('pt-BR')+'</strong>':''}
  ${away?'<strong>Afastamento geral até '+formatIsoDate(away.until)+'</strong>':''}
  ${all&&f.legacyCare?'<strong>Sinalização anterior sem equipe definida</strong>':''}</div>`;

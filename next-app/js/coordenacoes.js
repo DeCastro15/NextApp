@@ -117,7 +117,8 @@ function renderMinistryBadge() {
 // Mostra/esconde as abas da Área dos Servos conforme o acesso
 function canOpenServoTab(key, access = getMinistryAccess()) {
   if (['minhas-escalas','historico','funcoes'].includes(key)) return !!access.level || hasTeam();
-  if (['meu-ministerio','ocorrencias-jovem','grupo-semana'].includes(key)) return hasTeam();
+  if (key === 'ocorrencias-jovem') return hasTeam() && canSeeAttendance();
+  if (['meu-ministerio','grupo-semana'].includes(key)) return hasTeam();
   if (['presenca','ocorrencias-admin'].includes(key)) return ['geral','coordenacao'].includes(access.level);
   if (key === 'coordenacoes') return access.level === 'geral';
   return ['fichas','relatorios','dashboard'].includes(key) && !!access.level;

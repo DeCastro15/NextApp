@@ -1001,15 +1001,23 @@
                 <h2>Controle de Presença</h2>
               </div>
             </div>
-            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Selecione o culto/escala e marque a presença de cada servo. Só a ausência não justificada gera ocorrência automática. Cancelamentos não contam nas métricas.</p>
-            <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;margin-bottom:14px;">
-              Culto / Escala
-              <select id="presencaScaleSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);">
-                <option value="">Selecione...</option>
-              </select>
-            </label>
-            <div id="presencaList" style="display:grid;gap:8px;"></div>
-            <button class="primary-button" type="button" id="savePresencaBtn" style="margin-top:16px;display:none;">Salvar Presenças</button>
+            <p style="color:var(--muted);font-size:0.88rem;margin:0 0 14px;">Escolha o sábado. Marque primeiro quem estava escalado para servir e depois faça a chamada de todos os servos da equipe. Quem está escalado já aparece marcado na chamada da equipe. Só a ausência não justificada na escala gera ocorrência automática; cancelamentos não contam.</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:16px;">
+              <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                Sábado / Culto
+                <select id="presencaDateSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);"></select>
+              </label>
+              <label style="display:grid;gap:6px;font-weight:700;font-size:0.86rem;">
+                Equipe
+                <select id="presencaDeptSelect" style="border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);"></select>
+              </label>
+            </div>
+            <h3 style="margin:0 0 8px;">Servindo neste culto</h3>
+            <div id="presencaServing" style="display:grid;gap:8px;"></div>
+            <h3 style="margin:20px 0 4px;">Chamada da equipe</h3>
+            <p class="safety-note" style="margin:0 0 8px;">Todos os servos sob a sua coordenação, inclusive os que não estavam escalados.</p>
+            <div id="presencaTeam" style="display:grid;gap:8px;"></div>
+            <button class="primary-button" type="button" id="savePresencaBtn" style="margin-top:16px;display:none;">Salvar chamada</button>
             <p class="form-message" id="presencaMessage" role="status" style="margin-top:8px;"></p>
           </div>
 

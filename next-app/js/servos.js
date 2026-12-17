@@ -49,8 +49,15 @@ function isLeaderRole(user = currentUser) {
       font-family:inherit; font-weight:700; font-size:0.8rem; cursor:pointer;
       transition:all 150ms;
     }
+    .presenca-row { flex-wrap:wrap; }
+    .presenca-btns { display:flex; flex-wrap:wrap; gap:6px; }
+    .presenca-btn:disabled { cursor:default; opacity:0.8; }
     .presenca-btn.presente { background:#10b981; color:#fff; border-color:#10b981; }
     .presenca-btn.faltou   { background:#dc2626; color:#fff; border-color:#dc2626; }
+    .culto-summary { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; }
+    .culto-summary details { border:1px solid var(--line); border-radius:8px; background:var(--surface); padding:6px 10px; }
+    .culto-summary summary { cursor:pointer; font-weight:800; font-size:0.84rem; }
+    .culto-summary ul { margin:6px 0 2px; padding-left:18px; font-size:0.82rem; color:var(--muted); }
     .occurrence-badge {
       display:inline-flex; align-items:center; gap:4px;
       padding:3px 8px; border-radius:99px; font-size:0.72rem; font-weight:800;
@@ -136,7 +143,7 @@ function renderPastScales() {
       <article class="feed-card" style="grid-template-columns:1fr;gap:8px;background:var(--surface);opacity:0.9;">
         <span class="feed-tag" style="background:var(--line);color:var(--muted);width:fit-content;padding:2px 8px;">Equipe ${escapeHtml(coordName(scale.dept))}</span>
         <h3 style="margin:4px 0;">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(iso)}</h3>
-        ${mine ? `<p style="margin:0;font-size:0.88rem;">Função: <strong>${escapeHtml(mine.functionName)}</strong></p><div>${attBadge(att)}</div>`
+        ${mine ? `<p style="margin:0;font-size:0.88rem;">Função: <strong>${escapeHtml(mine.functionName)}</strong></p>${canSeeAttendance() ? `<div>${attBadge(att)}</div>` : ''}`
                : `<p style="margin:0;font-size:0.84rem;color:var(--muted);">${scale.assignments?.length || 0} servo(s) escalado(s)</p>`}
       </article>`;
   }).join('');
@@ -226,82 +233,164 @@ function renderMyAttendance() {
 }
 
 // ── Controle de Presença (liderança) ──
-function renderPresencaPanel() {
-  const sel = document.getElementById('presencaScaleSelect');
-  const listEl = document.getElementById('presencaList');
-  const saveBtn = document.getElementById('savePresencaBtn');
-  if (!sel || !listEl) return;
+// Cada sábado tem duas chamadas por equipe:
+//  1. Servindo no culto: quem está na escala (Serviu / Justificada / Não justificada / Cancelado).
+//  2. Chamada da equipe: todos os servos da equipe (Presente / Faltou). Quem está escalado aparece
+//     já marcado conforme a chamada 1 e não é editado ali.
+// A chamada da equipe fica em next_attendance com kind 'culto' (sem scaleId).
+const CULTO_ATT = {
+  presente: { short: '✓ Presente', cls: 'presente' },
+  faltou:   { short: 'Faltou',     cls: 'faltou' },
+};
 
-  const editableCoords = manageableCoordIds();
-  const events = scaleEvents();
-  const scales = getAll('next_scales', []).filter(s => editableCoords.includes(s.dept))
-    .map(s => ({ s, iso: scaleIso(s) })).sort((a, b) => b.iso.localeCompare(a.iso)).map(x => x.s);
-  const keep = sel.value;
-  sel.innerHTML = `<option value="">Selecione...</option>` + scales.map(s => {
-    const ev = events.find(e => e.id === s.eventId);
-    return `<option value="${escapeHtml(s.id)}">${escapeHtml(ev?.title || 'Culto')} · ${formatIsoDate(scaleIso(s))} (${escapeHtml(coordName(s.dept))})</option>`;
-  }).join('');
-  if (scales.some(s => s.id === keep)) sel.value = keep;
+function cultoAttId(iso, dept, userId) { return `cul_${iso}_${dept}_${userId}`; }
 
-  function renderList() {
-    const scale = scales.find(s => s.id === sel.value);
-    if (!scale) { listEl.innerHTML = ''; if (saveBtn) saveBtn.style.display = 'none'; return; }
-    const existing = getAll('next_attendance', []).filter(a => a.scaleId === scale.id);
-    listEl.innerHTML = (scale.assignments || []).map(a => {
-      const current = attStatus(existing.find(x => x.userId === a.userId));
-      return `
-        <div class="presenca-row" data-user-id="${escapeHtml(a.userId)}">
-          <span style="font-weight:700;font-size:0.9rem;">${escapeHtml(a.userName)} <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">${escapeHtml(a.functionName)}</span></span>
-          <div class="presenca-btns">${Object.entries(ATT_STATUS).map(([key, st]) =>
-            `<button class="presenca-btn ${current === key ? st.cls : ''}" data-status="${key}" type="button" aria-pressed="${current === key}">${st.short}</button>`).join('')}</div>
-        </div>`;
-    }).join('') || `<p class="safety-note">Nenhum servo nesta escala.</p>`;
-    if (saveBtn) saveBtn.style.display = 'block';
+// Últimos 12 sábados até hoje + datas passadas de escalas das equipes que a pessoa edita.
+function presencaDates() {
+  const today = todayIso();
+  const out = new Set();
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 1) % 7));
+  for (let i = 0; i < 12; i++) { out.add(isoLocal(d)); d.setDate(d.getDate() - 7); }
+  const coords = manageableCoordIds();
+  getAll('next_scales', []).forEach(s => {
+    const iso = scaleIso(s);
+    if (iso && iso <= today && coords.includes(s.dept)) out.add(iso);
+  });
+  return [...out].sort().reverse();
+}
+
+function presencaRow(userId, name, sub, options, current, { locked = false, scaleId = '' } = {}) {
+  return `
+    <div class="presenca-row" data-user-id="${escapeHtml(userId)}"${scaleId ? ` data-scale-id="${escapeHtml(scaleId)}"` : ''}${locked ? ' data-locked="1"' : ''}>
+      <span style="font-weight:700;font-size:0.9rem;">${escapeHtml(name)} <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">${sub}</span></span>
+      <div class="presenca-btns">${Object.entries(options).map(([key, st]) =>
+        `<button class="presenca-btn ${current === key ? st.cls : ''}" data-status="${key}" type="button" aria-pressed="${current === key}"${locked ? ' disabled' : ''}>${st.short}</button>`).join('')}</div>
+    </div>`;
+}
+
+function pressPresenca(row, status, options) {
+  row.querySelectorAll('.presenca-btn').forEach(b => {
+    const on = b.dataset.status === status;
+    Object.values(options).forEach(st => b.classList.remove(st.cls));
+    if (on) b.classList.add(options[b.dataset.status].cls);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function pressedPresenca(row) {
+  return row.querySelector('.presenca-btn[aria-pressed="true"]')?.dataset.status || '';
+}
+
+// Serviu → presente no culto; ausência na escala → faltou; cancelado ou sem marcação → em branco.
+function cultoFromServing(status) {
+  return status === 'serviu' ? 'presente' : ['justificada', 'nao_justificada'].includes(status) ? 'faltou' : '';
+}
+
+function saveServingAttendance(scale, userId, status, users) {
+  const existing = getAll('next_attendance', []).find(a => a.scaleId === scale.id && a.userId === userId);
+  saveItem('next_attendance', {
+    id: existing?.id || `att_${scale.id}_${userId}`, scaleId: scale.id, userId,
+    status, present: status === 'serviu', updatedAt: Date.now(), updatedBy: currentUser.name,
+  });
+  // Só a ausência não justificada gera ocorrência. Corrigindo o registro, a ocorrência automática é anulada.
+  const auto = getAll('next_occurrences', []).find(o => o.userId === userId && o.scaleId === scale.id && !o.voided);
+  if (status === 'nao_justificada' && !auto) {
+    addOccurrence(userId, users.find(u => u.id === userId)?.name || 'Servo', 'Falta sem aviso',
+      `Ausência não justificada na escala de ${formatIsoDate(scaleIso(scale))}`, scale.id);
+  } else if (status !== 'nao_justificada' && auto) {
+    saveItem('next_occurrences', { id: auto.id, voided: true, voidedBy: currentUser.name, voidedAt: Date.now() });
+    const f = rawFile(userId); recordNext(f, 'Ocorrência anulada · registro corrigido para ' + ATT_STATUS[status].label, scale.dept); storeNext(f);
   }
+}
 
-  listEl.onclick = e => {
+function renderPresencaPanel() {
+  const dateSel = document.getElementById('presencaDateSelect');
+  const deptSel = document.getElementById('presencaDeptSelect');
+  const servingEl = document.getElementById('presencaServing');
+  const teamEl = document.getElementById('presencaTeam');
+  const saveBtn = document.getElementById('savePresencaBtn');
+  const msgEl = document.getElementById('presencaMessage');
+  if (!dateSel || !deptSel || !servingEl || !teamEl || !saveBtn) return;
+
+  const coords = manageableCoordIds();
+  const keepDate = dateSel.value, keepDept = deptSel.value;
+  const dates = presencaDates();
+  dateSel.innerHTML = dates.map(iso => `<option value="${iso}">${formatIsoDate(iso)}${iso === todayIso() ? ' · hoje' : ''}</option>`).join('');
+  if (dates.includes(keepDate)) dateSel.value = keepDate;
+  deptSel.innerHTML = getCoordinations().filter(c => coords.includes(c.id))
+    .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+  if (coords.includes(keepDept)) deptSel.value = keepDept;
+  deptSel.closest('label').hidden = coords.length < 2;
+
+  const servingOf = (iso, dept) => getAll('next_scales', []).filter(s => s.dept === dept && scaleIso(s) === iso)
+    .flatMap(s => (s.assignments || []).map(a => ({ ...a, scaleId: s.id })));
+
+  // Quem está escalado aparece na chamada da equipe com a marcação da lista de cima.
+  const syncLocked = () => {
+    servingEl.querySelectorAll('.presenca-row').forEach(r => {
+      const mirror = teamEl.querySelector(`.presenca-row[data-locked][data-user-id="${CSS.escape(r.dataset.userId)}"]`);
+      if (mirror) pressPresenca(mirror, cultoFromServing(pressedPresenca(r)), CULTO_ATT);
+    });
+  };
+
+  const renderLists = () => {
+    if (msgEl) msgEl.textContent = '';
+    const iso = dateSel.value, dept = deptSel.value;
+    if (!iso || !dept) { servingEl.innerHTML = teamEl.innerHTML = ''; saveBtn.style.display = 'none'; return; }
+    const att = getAll('next_attendance', []);
+    const serving = servingOf(iso, dept);
+    servingEl.innerHTML = serving.map(a => presencaRow(a.userId, a.userName, escapeHtml(a.functionName), ATT_STATUS,
+      attStatus(att.find(x => x.scaleId === a.scaleId && x.userId === a.userId)), { scaleId: a.scaleId })).join('')
+      || '<p class="safety-note">Nenhuma escala desta equipe neste sábado.</p>';
+    const servingIds = new Set(serving.map(a => a.userId));
+    const team = sortPeople(getUsers().filter(u => u.hasServo && servantCoordIds(u).includes(dept)), 'az');
+    teamEl.innerHTML = team.map(u => servingIds.has(u.id)
+      ? presencaRow(u.id, u.name, 'Escalado · marcado na lista de cima', CULTO_ATT, '', { locked: true })
+      : presencaRow(u.id, u.name, '', CULTO_ATT, att.find(x => x.id === cultoAttId(iso, dept, u.id))?.status || '')
+    ).join('') || '<p class="safety-note">Nenhum servo nesta equipe.</p>';
+    syncLocked();
+    saveBtn.style.display = 'block';
+  };
+
+  servingEl.onclick = e => {
     const btn = e.target.closest('.presenca-btn');
     if (!btn) return;
-    btn.parentElement.querySelectorAll('.presenca-btn').forEach(b => {
-      Object.values(ATT_STATUS).forEach(st => b.classList.remove(st.cls));
-      b.setAttribute('aria-pressed', 'false');
-    });
-    btn.classList.add(ATT_STATUS[btn.dataset.status].cls);
-    btn.setAttribute('aria-pressed', 'true');
+    pressPresenca(btn.closest('.presenca-row'), btn.dataset.status, ATT_STATUS);
+    syncLocked();
   };
-  sel.onchange = renderList;
-  renderList();
+  teamEl.onclick = e => {
+    const btn = e.target.closest('.presenca-btn:not(:disabled)');
+    if (btn) pressPresenca(btn.closest('.presenca-row'), btn.dataset.status, CULTO_ATT);
+  };
+  dateSel.onchange = deptSel.onchange = renderLists;
+  renderLists();
 
-  if (saveBtn && !saveBtn._bound) {
-    saveBtn._bound = true;
-    saveBtn.addEventListener('click', () => {
-      const scale = getAll('next_scales', []).find(s => s.id === sel.value);
-      if (!scale || !canEditCoordination(scale.dept)) return;
-      const users = getUsers();
-      document.querySelectorAll('#presencaList .presenca-row').forEach(row => {
-        const status = row.querySelector('.presenca-btn[aria-pressed="true"]')?.dataset.status;
-        if (!status) return;
-        const userId = row.dataset.userId;
-        const existing = getAll('next_attendance', []).find(a => a.scaleId === scale.id && a.userId === userId);
-        saveItem('next_attendance', {
-          id: existing?.id || `att_${scale.id}_${userId}`, scaleId: scale.id, userId,
-          status, present: status === 'serviu', updatedAt: Date.now(), updatedBy: currentUser.name,
-        });
-        // Só a ausência não justificada gera ocorrência. Corrigindo o registro, a ocorrência automática é anulada.
-        const auto = getAll('next_occurrences', []).find(o => o.userId === userId && o.scaleId === scale.id && !o.voided);
-        if (status === 'nao_justificada' && !auto) {
-          addOccurrence(userId, users.find(u => u.id === userId)?.name || 'Servo', 'Falta sem aviso',
-            `Ausência não justificada na escala de ${formatIsoDate(scaleIso(scale))}`, scale.id);
-        } else if (status !== 'nao_justificada' && auto) {
-          saveItem('next_occurrences', { id: auto.id, voided: true, voidedBy: currentUser.name, voidedAt: Date.now() });
-          const f = rawFile(userId); recordNext(f, 'Ocorrência anulada · registro corrigido para ' + ATT_STATUS[status].label, scale.dept); storeNext(f);
-        }
-      });
-      const msgEl = document.getElementById('presencaMessage');
-      if (msgEl) msgEl.textContent = 'Registros salvos. ✓';
-      toast('Registros do culto salvos! ✓', 'success');
+  saveBtn.onclick = () => {
+    const iso = dateSel.value, dept = deptSel.value;
+    if (!iso || !canEditCoordination(dept)) return;
+    const users = getUsers();
+    const scales = getAll('next_scales', []);
+    let saved = 0;
+    servingEl.querySelectorAll('.presenca-row').forEach(row => {
+      const status = pressedPresenca(row);
+      const scale = scales.find(s => s.id === row.dataset.scaleId);
+      if (!status || !scale) return;
+      saveServingAttendance(scale, row.dataset.userId, status, users);
+      saved++;
     });
-  }
+    teamEl.querySelectorAll('.presenca-row:not([data-locked])').forEach(row => {
+      const status = pressedPresenca(row);
+      if (!status) return;
+      saveItem('next_attendance', {
+        id: cultoAttId(iso, dept, row.dataset.userId), kind: 'culto', serviceDate: iso, dept,
+        userId: row.dataset.userId, status, updatedAt: Date.now(), updatedBy: currentUser.name,
+      });
+      saved++;
+    });
+    if (msgEl) msgEl.textContent = saved ? 'Chamada salva. ✓' : 'Marque ao menos uma pessoa antes de salvar.';
+    if (saved) toast('Chamada do culto salva! ✓', 'success');
+  };
 }
 
 // ── Ocorrências — funções core ──

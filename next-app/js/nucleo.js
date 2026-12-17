@@ -448,6 +448,11 @@ function sortPeople(list, mode = 'az') {
   });
 }
 
+// Presenças e ocorrências: só liderança (líder, coordenador, pastor, missionária) e quem tem acesso ministerial.
+function canSeeAttendance(user = currentUser) {
+  return ['lider', 'sublider', 'pastor', 'missionaria', 'admin'].includes(user?.role) || !!getMinistryAccess().level;
+}
+
 function canManageAll() {
   return ["pastor", "missionaria", "admin"].includes(currentUser.role);
 }
