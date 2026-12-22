@@ -227,7 +227,7 @@ const CELL_SLOTS = 5;
 function youthCellName(u) {
   if (u.cellName) return u.cellName;
   const known = (window.NEXT_CELLS || []).find(c => c.id === u.cellId);
-  return known?.name || 'Célula não informada';
+  return known?.name || 'Não disse qual célula';   // marcou "estou em célula" no cadastro, sem escolher
 }
 function youthCellGroups(list) {
   const rank = new Map();
@@ -255,7 +255,7 @@ function youthCellDonutHtml(list) {
   let offset = 0;
   const arcs = groups.map((g, i) => {
     const pct = g.people.length / inCells * 100;
-    const arc = `<circle class="cell-arc cell-c${g.slot}" data-cell-i="${i}" cx="21" cy="21" r="15.9155" pathLength="100"
+    const arc = `<circle class="cell-arc cell-c${g.slot}" data-cell-i="${i}" cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke-width="6"
       stroke-dasharray="${Math.max(pct - GAP, 0.4).toFixed(2)} ${(100 - Math.max(pct - GAP, 0.4)).toFixed(2)}" stroke-dashoffset="${(25 - offset).toFixed(2)}"
       tabindex="0" role="img" aria-label="${escapeHtml(g.name)}: ${g.people.length} (${Math.round(pct)}%)"></circle>`;
     offset += pct;
