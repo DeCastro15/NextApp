@@ -166,19 +166,22 @@ function renderYouthDashboard() {
       }).join('')}
     </div>
     <div class="dash-grid youth-grid">
+      <div class="youth-side">
       <section class="dash-box">
         <h3>Jovens por idade</h3>
         ${bands.map(x => `<button type="button" class="dash-bar youth-band" data-youth-band="${x.a}-${x.b}" aria-label="${x.label}: ${x.n} jovens. Filtrar esta faixa">
           <span>${x.label}</span><span class="dash-track"><div style="width:${(x.n / bandMax * 100).toFixed(1)}%"></div></span><strong>${x.n}</strong></button>`).join('')}
         <p class="youth-note">Toque numa faixa para filtrar.</p>
       </section>
-      <section class="dash-box">
-        <h3>Jovens</h3>
-        ${list.length ? `<ul class="youth-list">${list.slice(0, 60).map(u => youthRowHtml(u, m.care.get(u.id))).join('')}</ul>
-          ${list.length > 60 ? `<p class="youth-note">Mostrando 60 de ${list.length}. Use a pesquisa para achar alguém.</p>` : ''}`
+      ${youthCellDonutHtml(list)}
+      </div>
+      <section class="dash-box youth-list-box">
+        <h3>Jovens <span class="youth-pop-n">${list.length}</span></h3>
+        ${list.length ? `<ul class="youth-list youth-scroll" tabindex="0" aria-label="Lista de jovens; role para ver todos">${list.map(u => youthRowHtml(u, m.care.get(u.id))).join('')}</ul>`
           : '<p class="safety-note">Nenhum jovem encontrado.</p>'}
       </section>
     </div>`;
+  bindYouthDonut(el);
 
   const form = el.querySelector('[data-youth-filters]');
   form.oninput = e => {
@@ -214,6 +217,93 @@ function youthRowHtml(u, care, detail = '') {
       <small>${age != null ? `${age} anos` : 'Idade não informada'}${detail ? ` · ${detail}` : ''}</small></span>
     <span class="youth-tags">${tags}</span>
   </button></li>`;
+}
+
+// ── Distribuição por célula (rosquinha) ──
+// Cores fixas por célula (validadas para daltonismo no claro e no escuro): as 5 células com
+// mais jovens no total recebem as cores 1 a 5 e as demais ficam em "Outras células". A ordem
+// vem da lista completa, então filtrar não troca a cor de nenhuma célula.
+const CELL_SLOTS = 5;
+function youthCellName(u) {
+  if (u.cellName) return u.cellName;
+  const known = (window.NEXT_CELLS || []).find(c => c.id === u.cellId);
+  return known?.name || 'Célula não informada';
+}
+function youthCellGroups(list) {
+  const rank = new Map();
+  for (const u of (youthState.rows || []).filter(youthInCell)) rank.set(youthCellName(u), (rank.get(youthCellName(u)) || 0) + 1);
+  const order = [...rank.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([name]) => name);
+  const slotOf = name => { const i = order.indexOf(name); return i >= 0 && i < CELL_SLOTS ? i + 1 : 0; };
+  const groups = new Map();
+  for (const u of list.filter(youthInCell)) {
+    const name = youthCellName(u);
+    const slot = slotOf(name);
+    const key = slot ? name : 'Outras células';
+    if (!groups.has(key)) groups.set(key, { name: key, slot, people: [], cells: new Set() });
+    groups.get(key).people.push(u);
+    groups.get(key).cells.add(name);
+  }
+  // Ordem fixa das fatias: cores 1 a 5 e, por último, "Outras células".
+  return [...groups.values()].sort((a, b) => (a.slot || 99) - (b.slot || 99));
+}
+function youthCellDonutHtml(list) {
+  const groups = youthCellGroups(list);
+  const inCells = groups.reduce((s, g) => s + g.people.length, 0);
+  const without = list.length - inCells;
+  if (!inCells) return `<section class="dash-box"><h3>Distribuição nas células</h3><p class="safety-note">Nenhum jovem em célula${list.length ? ' neste filtro' : ''}.</p></section>`;
+  const GAP = groups.length > 1 ? 0.8 : 0;   // folga entre as fatias (2px da cor do fundo)
+  let offset = 0;
+  const arcs = groups.map((g, i) => {
+    const pct = g.people.length / inCells * 100;
+    const arc = `<circle class="cell-arc cell-c${g.slot}" data-cell-i="${i}" cx="21" cy="21" r="15.9155" pathLength="100"
+      stroke-dasharray="${Math.max(pct - GAP, 0.4).toFixed(2)} ${(100 - Math.max(pct - GAP, 0.4)).toFixed(2)}" stroke-dashoffset="${(25 - offset).toFixed(2)}"
+      tabindex="0" role="img" aria-label="${escapeHtml(g.name)}: ${g.people.length} (${Math.round(pct)}%)"></circle>`;
+    offset += pct;
+    return arc;
+  }).join('');
+  return `<section class="dash-box youth-cells">
+    <h3>Distribuição nas células</h3>
+    <div class="cell-donut-wrap">
+      <div class="cell-donut">
+        <svg viewBox="0 0 42 42" aria-hidden="false" focusable="false">${arcs}</svg>
+        <div class="cell-donut-center" aria-live="polite" data-cell-center><strong>${inCells}</strong><span>em células</span></div>
+      </div>
+      <ul class="cell-legend">${groups.map((g, i) => `<li><button type="button" data-cell-i="${i}">
+        <i class="cell-swatch cell-c${g.slot}" aria-hidden="true"></i>
+        <span class="cell-legend-name">${escapeHtml(g.name)}${g.slot ? '' : ` <small>(${g.cells.size} ${g.cells.size === 1 ? 'célula' : 'células'})</small>`}</span>
+        <span class="cell-legend-val"><strong>${Math.round(g.people.length / inCells * 100)}%</strong> · ${g.people.length}</span>
+      </button></li>`).join('')}</ul>
+    </div>
+    <p class="youth-note">${without ? `${without} ${without === 1 ? 'jovem está' : 'jovens estão'} sem célula e não ${without === 1 ? 'entra' : 'entram'} no gráfico. ` : ''}Toque numa célula para ver os jovens.</p>
+  </section>`;
+}
+function bindYouthDonut(el) {
+  const box = el.querySelector('.youth-cells');
+  if (!box) return;
+  const groups = youthCellGroups(youthFiltered());
+  const inCells = groups.reduce((s, g) => s + g.people.length, 0);
+  const center = box.querySelector('[data-cell-center]');
+  const reset = center.innerHTML;
+  const focus = i => {
+    const g = groups[i];
+    box.classList.toggle('has-focus', i != null);
+    box.querySelectorAll('[data-cell-i]').forEach(x => x.classList.toggle('is-on', Number(x.dataset.cellI) === i));
+    center.innerHTML = g ? `<strong>${Math.round(g.people.length / inCells * 100)}%</strong><span>${escapeHtml(g.name)}</span>` : reset;
+  };
+  box.querySelectorAll('[data-cell-i]').forEach(x => {
+    const i = Number(x.dataset.cellI);
+    x.onmouseenter = x.onfocus = () => focus(i);
+    x.onmouseleave = x.onblur = () => focus(null);
+    x.onclick = () => openYouthCell(groups[i]);
+    x.onkeydown = e => { if (e.key === 'Enter' && x.tagName !== 'BUTTON') openYouthCell(groups[i]); };
+  });
+}
+function openYouthCell(g) {
+  if (!g) return;
+  const care = youthCareMap();
+  const body = youthSection(g.slot ? 'Jovens nesta célula' : 'Jovens em outras células', g.people, care, g.slot ? null : u => escapeHtml(youthCellName(u)));
+  const { box } = youthModal('youthKpiPop', escapeHtml(g.name), body, true);
+  box.querySelectorAll('[data-youth-open]').forEach(b => b.onclick = () => openYouthCard(b.dataset.youthOpen));
 }
 
 // ── Pop-ups ──
