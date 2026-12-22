@@ -126,7 +126,9 @@ const USE_MOCK_DB = FORCE_MOCK_DB || IS_TEST_SESSION; // true = dados locais nes
 // Tabelas guardadas no Supabase (formato { id, data }); o navegador guarda só uma cópia.
 // Gestão ministerial (supabase/schema.sql):
 const MINISTRY_TABLES = ['next_users', 'next_coordinations', 'next_servo_files', 'next_servo_reports',
-  'next_scales', 'next_attendance', 'next_occurrences', 'next_servo_blocks', 'next_applications'];
+  'next_scales', 'next_attendance', 'next_occurrences', 'next_servo_blocks', 'next_applications',
+  // Dashboard de jovens (supabase/jovens.sql): só a liderança lê e grava.
+  'next_youth_care', 'next_culto_counts'];
 // Conteúdo compartilhado entre as pessoas (supabase/compartilhado.sql):
 const SHARED_TABLES = ['next_posts', 'next_events', 'next_products', 'next_playlists', 'next_planos',
   'next_messages', 'next_prayers', 'next_group_messages', 'next_week_group_messages',
@@ -530,8 +532,50 @@ const NextDB = (() => {
   }
 
   // Exclusão definitiva de uma conta e dos dados ligados a ela (liderança geral, com pedido feito).
+  // ── Dashboard de jovens ──
+  // Lista dos jovens com os dados do painel (no servidor, só para a liderança).
+  async function youthOverview() {
+    if (!supabaseClient) return getAll('next_users').filter((u) => (u.role || 'jovem') === 'jovem');
+    const { data, error } = await supabaseClient.rpc('nx_youth_overview');
+    if (error) throw error;
+    return (data || []).map((r) => ({ ...r.data, id: r.id }));
+  }
+
+  // Certificado do Descubra no bucket privado "certificados" (pasta = id do jovem).
+  const CERT_BUCKET = 'certificados';
+  const CERT_TYPES = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const CERT_MAX_BYTES = 5 * 1024 * 1024;
+  async function uploadCertificate(userId, file) {
+    const ext = CERT_TYPES[file?.type];
+    if (!ext) throw new Error('Envie o certificado em PDF, JPG, PNG ou WEBP.');
+    if (file.size > CERT_MAX_BYTES) throw new Error('O certificado pode ter até 5 MB.');
+    if (!supabaseClient) {   // modo de teste: guarda o arquivo no próprio navegador
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const path = `${userId}/descubra-${Date.now()}.${ext}`;
+    const { error } = await supabaseClient.storage.from(CERT_BUCKET).upload(path, file, { contentType: file.type });
+    if (error) throw error;
+    return path;
+  }
+  async function certificateUrl(path) {
+    if (!path || !supabaseClient || path.startsWith('data:')) return path || '';
+    const { data, error } = await supabaseClient.storage.from(CERT_BUCKET).createSignedUrl(path, 300);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+  function removeCertificate(path) {
+    if (path && supabaseClient && !path.startsWith('data:')) supabaseClient.storage.from(CERT_BUCKET).remove([path]);
+  }
+
   async function eraseUser(userId) {
     if (supabaseClient) {
+      const { data: certs } = await supabaseClient.storage.from(CERT_BUCKET).list(userId);
+      if (certs?.length) await supabaseClient.storage.from(CERT_BUCKET).remove(certs.map((f) => `${userId}/${f.name}`));
       const { data: files } = await supabaseClient.storage.from(PHOTO_BUCKET).list(userId);
       if (files?.length) await supabaseClient.storage.from(PHOTO_BUCKET).remove(files.map((f) => `${userId}/${f.name}`));
       const { error } = await supabaseClient.rpc('nx_delete_user', { p_user: userId });
@@ -591,7 +635,8 @@ const NextDB = (() => {
     return { id, minor };
   }
 
-  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount };
+  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount,
+    youthOverview, uploadCertificate, certificateUrl, removeCertificate };
 })();
 
 // ---------------------------------------------------------------------------

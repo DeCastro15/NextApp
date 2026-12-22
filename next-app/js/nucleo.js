@@ -463,6 +463,7 @@ function allowedViews() {
     base.add('gestao');
     base.add('escalas');
   }
+  if (isYouthLeader()) base.add('jovens');
   return [...base];
 }
 
@@ -837,6 +838,7 @@ function setView(target) {
   if (target === "grupos") { renderGroupList(); renderGroupChat(); renderChecklist(); }
   if (target === "mensagens") { renderLeaderInbox(); markMessagesAsSeen(); }
   if (target === "gestao") renderAdminLists();
+  if (target === "jovens") openYouthView();
   if (target === "conteudo") renderContent();
   if (target === "culto") renderCultStatus();
   if (target === "perfil") renderPerfil();

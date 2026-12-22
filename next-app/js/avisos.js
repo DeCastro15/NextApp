@@ -7,7 +7,7 @@ const NOTICE_TITLE_MAX = 80;
 const NOTICE_TEXT_MAX = 400;
 
 function canPostNotice() {
-  return canManage() || ['lider', 'pastor', 'missionaria', 'admin'].includes(currentUser.role);
+  return canManage() || ['lider', 'pastor', 'missionaria', 'admin'].includes(currentUser.role);   // = regra do banco
 }
 
 // Quem publicou pode apagar o próprio aviso; a liderança geral apaga qualquer um.
