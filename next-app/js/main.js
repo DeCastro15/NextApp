@@ -63,7 +63,7 @@ async function boot() {
 
   const renders = [renderNotices,
     renderGroupList, renderGroupChat, renderChecklist,
-    renderFeed, renderDailyVerse, renderBirthdays, renderCallReminder,
+    renderFeed, renderHeroNext, renderDailyVerse, renderBirthdays, renderCallReminder,
     renderCalendar, renderContent, renderShop,
     renderMyPrayers, cleanOldBRPosts, renderBibleRats,
     renderCultStatus, renderChatContacts, renderYoungChat,
@@ -96,7 +96,7 @@ async function boot() {
       next_prayers: () => { renderMyPrayers(); updatePrayerBadge(); if (canManage()) renderPrayerAdminList(); },
       next_settings: () => { renderCultStatus(); renderCalendar(); },
       next_posts: () => renderFeed(),
-      next_events: () => renderCalendar(),
+      next_events: () => { renderCalendar(); renderHeroNext(); },
     };
     Object.entries(live).forEach(([table, rerender]) => {
       supabaseClient
@@ -125,7 +125,7 @@ async function boot() {
     updatePrayerBadge();
     if (active.id === 'oracao') renderMyPrayers();
     if (active.id === 'gestao') renderPrayerAdminList();
-    if (active.id === 'home') { renderFeed(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); renderCallReminder(); }
+    if (active.id === 'home') { renderFeed(); renderHeroNext(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); renderCallReminder(); }
     if (active.id === 'agenda') renderCalendar();
   }, 15000);
 }

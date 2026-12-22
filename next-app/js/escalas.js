@@ -29,13 +29,13 @@ function saturdaysOf(monthKey) {
 function scaleIso(scale) {
   if (scale?.date) return scale.date;
   if (scale?.eventId?.startsWith(SERVICE_PREFIX)) return scale.eventId.slice(SERVICE_PREFIX.length);
-  const ev = getAll('next_events', defaultEvents).find(e => e.id === scale?.eventId);
+  const ev = getAll('next_events', []).find(e => e.id === scale?.eventId);
   return ev ? isoLocal(new Date(parseEventDate(ev))) : '';
 }
 
 // Eventos da Agenda + sábados que têm escala. Usado em toda busca de "evento da escala".
 function scaleEvents() {
-  const base = getAll('next_events', defaultEvents);
+  const base = getAll('next_events', []);
   const ids = new Set(base.map(e => e.id));
   const extra = [...new Set(getAll('next_scales', []).map(s => s.eventId)
     .filter(id => id?.startsWith(SERVICE_PREFIX) && !ids.has(id)))];
@@ -416,7 +416,7 @@ function renderMyScales() {
     }
   }
   container.innerHTML = cards.join('') || '<p class="safety-note">Você não tem uma designação pessoal nesta agenda.</p>';
-  geral.innerHTML = boards.length ? '<h2>Servos Geral</h2><p class="safety-note">Servos, Integração e Intercessão por culto. Um traço indica que ainda não há nomes publicados.</p>' + boards.join('') : '';
+  geral.innerHTML = boards.length ? '<h2>Servos Geral</h2><p class="safety-note">Suporte, Integração e Intercessão por culto. Um traço indica que ainda não há nomes publicados.</p>' + boards.join('') : '';
 }
 
 

@@ -532,6 +532,7 @@ body.dark-mode .accent-dark {
 .feed-tag {
   min-width: 60px;
   min-height: 30px;
+  padding: 0 8px;
   display: grid;
   place-items: center;
   border-radius: 6px;
@@ -3225,3 +3226,30 @@ body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: 
 .push-topics legend { font-size: 0.8rem; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 .push-topics label { display: flex !important; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 500; }
 .push-topics[disabled] { opacity: 0.55; }
+
+/* Início · próximos encontros (destaque que roda) */
+.hero-copy h2 { animation: hero-in 320ms ease-out; }
+@keyframes hero-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.hero-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+.hero-link { border: 1px solid rgba(255,255,255,0.45); background: rgba(255,255,255,0.12); color: #fff; font: inherit; font-size: 0.82rem; font-weight: 800; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.hero-link:hover { background: rgba(255,255,255,0.22); }
+.hero-dots { display: flex; gap: 2px; }
+.hero-dots button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; }
+.hero-dots button::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.45); transition: width 200ms, background 200ms; }
+.hero-dots button[aria-pressed="true"]::before { width: 20px; background: #fff; }
+.hero-link:focus-visible, .hero-dots button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .hero-copy h2 { animation: none; } }
+
+/* Início · avisos publicados pela liderança */
+.feed-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.add-notice-btn { min-height: 38px; padding: 0 14px; font-size: 0.85rem; }
+.add-notice-btn[hidden] { display: none; }
+.feed-card { position: relative; }
+.feed-delete { border: 0; background: transparent; cursor: pointer; font-size: 0.95rem; opacity: 0.55; padding: 4px; border-radius: 8px; align-self: start; }
+.feed-delete:hover, .feed-delete:focus-visible { opacity: 1; background: rgba(220,38,38,0.08); }
+.notice-modal { max-width: 480px; }
+.notice-form textarea { resize: vertical; min-height: 96px; }
+.notice-count { display: block; text-align: right; color: var(--muted); font-size: 0.75rem; font-weight: 600; margin-top: 4px; }
+.notice-preview { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.notice-preview .eyebrow { margin: 0; }
+.feed-card:has(.feed-delete) { grid-template-columns: auto minmax(0, 1fr) auto auto; }

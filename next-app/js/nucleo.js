@@ -208,34 +208,6 @@ const defaultPosts = [
   { id: "p4", tag: "Servir", title: "Inscricoes para apoio", text: "Fale com um lider se quiser ajudar na recepcao.", time: "2d" },
 ];
 
-function buildDefaultEvents() {
-  const now = new Date();
-  const yr = now.getFullYear();
-  const mo = now.getMonth();
-
-  function nextWeekday(targetDay) {
-    const today = new Date(yr, mo, now.getDate());
-    let diff = (targetDay - today.getDay() + 7) % 7 || 7;
-    const d = new Date(yr, mo, now.getDate() + diff);
-    if (d.getMonth() !== mo) return null;
-    return d;
-  }
-
-  function fmt(d) { return { date: String(d.getDate()), month: d.toLocaleDateString('pt-BR', { month: 'long' }), weekDay: d.toLocaleDateString('pt-BR', { weekday: 'long' }) }; }
-
-  const sab = nextWeekday(6);
-  const seg = nextWeekday(1);
-  const sex = nextWeekday(5);
-  const dom = nextWeekday(0);
-
-  return [
-    sab && { id: 'e1', ...fmt(sab), time: '19h', title: 'Culto Next', text: 'Louvor, palavra e comunhão.', detail: 'Encontro principal da juventude.', location: 'AD Fonte de Vida', audience: 'geral' },
-    seg && { id: 'e2', ...fmt(seg), time: '20h00', title: 'Plano de leitura em grupo', text: 'Início do plano de 7 dias.', detail: 'Plano devocional da semana.', location: 'Online', audience: 'jovens' },
-    sex && { id: 'e3', ...fmt(sex), time: '20h00', title: 'Reunião com responsáveis', text: 'Alinhamento com líderes e pais.', detail: 'Novidades e próximos encontros.', location: 'AD Fonte de Vida', audience: 'responsaveis' },
-    dom && { id: 'e4', ...fmt(dom), time: '18h30', title: 'Noite do Amigo', text: 'Evento geral da juventude.', detail: 'Traga um amigo!', location: 'AD Fonte de Vida', audience: 'geral' },
-  ].filter(Boolean);
-}
-const defaultEvents = buildDefaultEvents();
 
 const playlists = [
   {
@@ -551,11 +523,13 @@ function getUsers() {
 }
 
 function getPosts() {
-  return getAll("next_posts", defaultPosts).slice(0, 4);
+  // Mais recentes primeiro (os de exemplo, sem data, ficam por último).
+  return getAll("next_posts", defaultPosts).slice()
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)).slice(0, 4);
 }
 
 function getEvents() {
-  return getAll("next_events", defaultEvents).filter((event) => audienceAllowed(event.audience));
+  return getAll("next_events", []).filter((event) => audienceAllowed(event.audience));
 }
 
 function getProducts() {
@@ -715,7 +689,9 @@ function weekDayForDate(day) {
 function formatTimeAgo(timestamp) {
   if (!timestamp) return "agora";
   const diff = Date.now() - timestamp;
-  const hours = Math.max(1, Math.round(diff / 3600000));
+  if (diff < 60000) return "agora";
+  if (diff < 3600000) return `${Math.round(diff / 60000)}min`;
+  const hours = Math.round(diff / 3600000);
   if (hours < 24) return `${hours}h`;
   return `${Math.round(hours / 24)}d`;
 }
@@ -942,6 +918,8 @@ function maybeShowWelcome() {
 }
 
 function renderFeed() {
+  const addBtn = document.getElementById('addNoticeBtn');
+  if (addBtn) addBtn.hidden = !canPostNotice();
   document.querySelector("#feedList").innerHTML = getPosts()
     .map(
       (item) => `
@@ -951,7 +929,8 @@ function renderFeed() {
             <h3>${escapeHtml(item.title)}</h3>
             <p>${escapeHtml(item.text)}</p>
           </div>
-          <span class="feed-time">${item.time || formatTimeAgo(item.createdAt)}</span>
+          <span class="feed-time">${item.createdAt ? formatTimeAgo(item.createdAt) : escapeHtml(item.time || "")}</span>
+          ${canDeleteNotice(item) ? `<button class="feed-delete" type="button" data-delete-post="${escapeHtml(item.id)}" aria-label="Apagar aviso ${escapeHtml(item.title)}">🗑️</button>` : ""}
         </article>
       `,
     )
@@ -1164,6 +1143,116 @@ function renderCalendar() {
 
   _lastFilteredEvents = events;
   renderAgendaDetail(events.length ? 0 : -1);
+}
+
+// ── Início: próximos encontros ──
+// O destaque mostra o que vem a seguir na Agenda (para o perfil de cada um) e roda entre
+// até 3 itens dos próximos 14 dias. O culto de sábado entra sempre, mesmo sem evento cadastrado.
+const WEEKLY_CULTO = { id: 'culto-semanal', title: 'Culto Next', time: '19h', location: 'AD Fonte de Vida',
+  text: 'Louvor, palavra e comunhão.' };
+const HERO_ROTATE_MS = 7000;
+const heroState = { items: [], index: 0, timer: null };
+
+// Início do evento em milissegundos (sem horário legível: considera o fim do dia).
+function eventStartMs(ev) {
+  const day = parseEventDate(ev);
+  if (!day) return null;
+  const d = new Date(day);
+  const m = /(\d{1,2})\s*[h:]\s*(\d{2})?/i.exec(String(ev.time || ''));
+  if (m) d.setHours(Number(m[1]), Number(m[2] || 0), 0, 0); else d.setHours(23, 59, 0, 0);
+  return d.getTime();
+}
+
+const prettyTime = t => String(t || '').replace(/^(\d{1,2})\s*h\s*00$/i, '$1h').replace(/^(\d{1,2}):00$/, '$1h');
+
+function heroHighlights(now = new Date()) {
+  const LIVE_MS = 2 * 3600000;
+  const horizon = now.getTime() + 14 * 86400000;
+  const items = getEvents()
+    .filter(ev => !ev.isCellEvent || ev.participantId === currentUser.id)
+    .map(ev => ({ ev, start: eventStartMs(ev) }))
+    .filter(x => x.start && x.start + LIVE_MS > now.getTime());
+
+  // Culto de sábado: o próximo (o de hoje vale até 2h depois do início).
+  const sat = new Date(now); sat.setHours(19, 0, 0, 0);
+  sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7));
+  if (sat.getTime() + LIVE_MS <= now.getTime()) sat.setDate(sat.getDate() + 7);
+  const sameDay = x => new Date(x.start).toDateString() === sat.toDateString();
+  if (!items.some(x => sameDay(x) && /culto/i.test(x.ev.title || ''))) {
+    items.push({ ev: { ...WEEKLY_CULTO, isWeeklyCulto: true }, start: sat.getTime() });
+  }
+
+  items.sort((a, b) => a.start - b.start);
+  const soon = items.filter(x => x.start <= horizon);
+  return (soon.length ? soon : items).slice(0, 3).map(x => ({ ...x, live: x.start <= now.getTime() }));
+}
+
+function heroWhen(start, now = new Date()) {
+  const d = new Date(start);
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return 'Hoje';
+  if (days === 1) return 'Amanhã';
+  const weekday = d.toLocaleDateString('pt-BR', { weekday: 'long' });
+  const label = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  return days < 7 ? label : `${label}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+}
+
+function paintHero() {
+  const el = document.getElementById('heroNext');
+  const item = heroState.items[heroState.index];
+  if (!el || !item) return;
+  const { ev, start, live } = item;
+  const when = heroWhen(start);
+  const time = prettyTime(ev.time);
+  const isToday = when === 'Hoje';
+  const eyebrow = live ? 'Acontecendo agora' : heroState.index === 0 ? 'Próximo encontro' : 'Em breve';
+  const title = ev.isWeeklyCulto || /culto next/i.test(ev.title || '')
+    ? (isToday ? `Hoje tem Next${time ? ' às ' + time : ''}` : 'Culto Next')
+    : ev.title;
+  const meta = [live || isToday ? (live ? 'Agora' : time ? `Hoje às ${time}` : 'Hoje') : `${when}${time ? ' às ' + time : ''}`,
+    ev.location].filter(Boolean).join(' · ');
+  const many = heroState.items.length > 1;
+  el.innerHTML = `
+    <p class="eyebrow">${escapeHtml(eyebrow)}</p>
+    <h2>${escapeHtml(title)}</h2>
+    <p>${escapeHtml(meta)}</p>
+    <div class="hero-actions">
+      <button class="hero-link" type="button" data-hero-agenda>Ver na agenda</button>
+      ${many ? `<div class="hero-dots" role="group" aria-label="Próximos encontros">${heroState.items.map((x, i) =>
+        `<button type="button" data-hero-dot="${i}" aria-label="${escapeHtml(x.ev.title)}" aria-pressed="${i === heroState.index}"></button>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+function renderHeroNext() {
+  const el = document.getElementById('heroNext');
+  if (!el) return;
+  const items = heroHighlights();
+  const prevId = heroState.items[heroState.index]?.ev.id;
+  heroState.items = items;
+  const keep = items.findIndex(x => x.ev.id === prevId);
+  heroState.index = keep >= 0 ? keep : 0;
+  paintHero();
+
+  if (!el._bound) {
+    el._bound = true;
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-hero-agenda]')) return setView('agenda');
+      const dot = e.target.closest('[data-hero-dot]');
+      if (dot) { heroState.index = Number(dot.dataset.heroDot); paintHero(); }
+    });
+    // Pausa a troca automática enquanto a pessoa está lendo ou usando o teclado ali.
+    ['pointerenter', 'focusin'].forEach(t => el.addEventListener(t, () => { el._paused = true; }));
+    ['pointerleave', 'focusout'].forEach(t => el.addEventListener(t, () => { el._paused = false; }));
+  }
+  clearInterval(heroState.timer);
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (items.length > 1 && !reduce) {
+    heroState.timer = setInterval(() => {
+      if (el._paused || document.hidden) return;
+      heroState.index = (heroState.index + 1) % heroState.items.length;
+      paintHero();
+    }, HERO_ROTATE_MS);
+  }
 }
 
 let _lastFilteredEvents = [];

@@ -456,7 +456,8 @@ function savePost(event) {
     tag: document.querySelector("#postTag").value.trim() || "Aviso",
     title,
     text,
-    time: "agora",
+    senderId: currentUser.id,
+    senderName: currentUser.name,
     createdAt: Date.now(),
   });
 

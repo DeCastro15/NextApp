@@ -213,10 +213,11 @@
           <div class="panel-form profile-access hidden" id="guardianConsents"></div>
           <p class="safety-note" id="approvalNotice" hidden>⏳ Seu cadastro está aguardando a aprovação da liderança. Até lá, você vê apenas a liderança na lista de pessoas.</p>
           <div class="hero-panel">
-            <div class="hero-copy">
+            <!-- Próximos encontros: vem da Agenda (js/nucleo.js, renderHeroNext) -->
+            <div class="hero-copy" id="heroNext" aria-live="polite">
               <p class="eyebrow">Próximo encontro</p>
-              <h2>Hoje tem Next às 19h</h2>
-              <p>Louvor, palavra e comunhão na AD Fonte de Vida.</p>
+              <h2>Culto Next</h2>
+              <p>Sábado às 19h · AD Fonte de Vida</p>
             </div>
             <div class="cult-card">
               <span class="live-dot"></span>
@@ -249,7 +250,10 @@
               <p class="eyebrow">Feed rápido</p>
               <h2>Avisos dos líderes</h2>
             </div>
-            <span class="small-badge">4 novos</span>
+            <div class="feed-head-actions">
+              <span class="small-badge">4 novos</span>
+              <button class="primary-button add-notice-btn" id="addNoticeBtn" type="button" hidden>+ Adicionar aviso</button>
+            </div>
           </div>
           <!-- Lembrete de chamada (coordenadores) -->
           <div id="callReminderCard" class="call-reminder" role="status" hidden></div>
@@ -1484,6 +1488,7 @@
     <script src="js/conteudo.js"></script>
     <script src="js/mensagens.js"></script>
     <script src="js/perfil-admin.js"></script>
+    <script src="js/avisos.js"></script>
     <script src="js/escalas.js"></script>
     <script src="js/biblerats.js"></script>
     <script src="js/jornada.js"></script>
