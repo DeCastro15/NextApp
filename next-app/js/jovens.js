@@ -9,7 +9,9 @@ const CULTO_COUNTS = 'next_culto_counts';
 const YOUTH_NEW_DAYS = 30;          // "Novos jovens": cadastro nos últimos 30 dias
 const YOUTH_ATTENTION_DAYS = 60;    // atenção automática: novo sem célula / deixou de ser ativo
 const YOUTH_AVG_CULTOS = 8;         // média dos últimos 8 cultos contados
-const AGE_BANDS = [[0, 14, 'Até 14'], [15, 17, '15 a 17'], [18, 21, '18 a 21'], [22, 25, '22 a 25'], [26, 200, '26+']];
+const YOUTH_MAX_AGE = 18;           // acima de 18 já é do DEEP: não entra no painel
+const AGE_BANDS = [[0, 12, 'Até 12'], [13, 13, '13 anos'], [14, 14, '14 anos'], [15, 15, '15 anos'],
+  [16, 16, '16 anos'], [17, 17, '17 anos'], [18, 18, '18 anos']];
 
 const youthState = { rows: null, loading: false, error: '', q: '', min: '', max: '' };
 
@@ -88,7 +90,8 @@ async function loadYouth(force = false) {
   youthState.loading = true;
   youthState.error = '';
   try {
-    youthState.rows = await dbApi.youthOverview();
+    // Quem tem mais de 18 fica de fora; sem data de nascimento continua (não dá para saber a idade).
+    youthState.rows = (await dbApi.youthOverview()).filter(u => { const age = youthAge(u); return age == null || age <= YOUTH_MAX_AGE; });
   } catch (err) {
     console.error('[Jovens]', err?.message || err);
     youthState.error = 'Não foi possível carregar os jovens. Confira a conexão e se o jovens.sql foi rodado no Supabase.';
@@ -143,6 +146,8 @@ function renderYouthDashboard() {
   const bands = AGE_BANDS.map(([a, b, label]) => ({ a, b, label, n: youthState.rows.filter(u => { const x = youthAge(u); return x != null && x >= a && x <= b; }).length }));
   const bandMax = Math.max(1, ...bands.map(x => x.n));
   const filterOn = youthState.q || youthState.min !== '' || youthState.max !== '';
+  const ageOn = youthState.min !== '' || youthState.max !== '';
+  const bandOn = x => ageOn && String(x.a === 0 ? '' : x.a) === youthState.min && String(x.b) === youthState.max;
 
   el.innerHTML = `
     ${youthState.error ? `<p class="safety-note youth-error" role="alert">${escapeHtml(youthState.error)}</p>` : ''}
@@ -150,8 +155,8 @@ function renderYouthDashboard() {
       <label class="ficha-field youth-search">Pesquisar
         <input type="search" name="q" value="${escapeHtml(youthState.q)}" placeholder="Nome do jovem" autocomplete="off" />
       </label>
-      <label class="ficha-field">Idade de<input type="number" name="min" min="0" max="120" inputmode="numeric" value="${escapeHtml(youthState.min)}" /></label>
-      <label class="ficha-field">até<input type="number" name="max" min="0" max="120" inputmode="numeric" value="${escapeHtml(youthState.max)}" /></label>
+      <label class="ficha-field">Idade de<input type="number" name="min" min="0" max="${YOUTH_MAX_AGE}" inputmode="numeric" value="${escapeHtml(youthState.min)}" /></label>
+      <label class="ficha-field">até<input type="number" name="max" min="0" max="${YOUTH_MAX_AGE}" inputmode="numeric" value="${escapeHtml(youthState.max)}" /></label>
       <button class="ficha-chip" type="button" data-youth-clear ${filterOn ? '' : 'hidden'}>Limpar filtros</button>
     </form>
     <p class="youth-count" aria-live="polite">Mostrando ${list.length} de ${all} ${all === 1 ? 'jovem' : 'jovens'}${noAge ? ` · ${noAge} sem data de nascimento ficam fora do filtro de idade` : ''}</p>
@@ -168,10 +173,10 @@ function renderYouthDashboard() {
     <div class="dash-grid youth-grid">
       <div class="youth-side">
       <section class="dash-box">
-        <h3>Jovens por idade</h3>
-        ${bands.map(x => `<button type="button" class="dash-bar youth-band" data-youth-band="${x.a}-${x.b}" aria-label="${x.label}: ${x.n} jovens. Filtrar esta faixa">
-          <span>${x.label}</span><span class="dash-track"><div style="width:${(x.n / bandMax * 100).toFixed(1)}%"></div></span><strong>${x.n}</strong></button>`).join('')}
-        <p class="youth-note">Toque numa faixa para filtrar.</p>
+        <div class="youth-box-head"><h3>Jovens por idade</h3>${ageOn ? '<button class="ficha-chip" type="button" data-youth-all>Ver geral</button>' : ''}</div>
+        ${bands.map(x => { const on = bandOn(x); return `<button type="button" class="dash-bar youth-band${on ? ' is-on' : ''}${ageOn && !on ? ' is-off' : ''}" data-youth-band="${x.a}-${x.b}" aria-pressed="${on}" aria-label="${x.label}: ${x.n} jovens. ${on ? 'Mostrando esta idade; toque para ver geral' : 'Filtrar esta idade'}">
+          <span>${x.label}</span><span class="dash-track"><div style="width:${(x.n / bandMax * 100).toFixed(1)}%"></div></span><strong>${x.n}</strong></button>`; }).join('')}
+        <p class="youth-note">${ageOn ? `Mostrando ${youthAgeLabel()}. Toque em "Ver geral" para ver de 12 a 18.` : 'Toque numa idade para filtrar.'}</p>
       </section>
       ${youthCellDonutHtml(list)}
       </div>
@@ -195,9 +200,13 @@ function renderYouthDashboard() {
     if (name === 'q' && pos != null) again.setSelectionRange(pos, pos);
   };
   el.querySelector('[data-youth-clear]').onclick = () => { Object.assign(youthState, { q: '', min: '', max: '' }); renderYouthDashboard(); };
+  // Tocar numa idade filtra; tocar de novo na mesma (ou em "Ver geral") volta para todos de 12 a 18.
+  const showAll = () => { Object.assign(youthState, { min: '', max: '' }); renderYouthDashboard(); };
+  el.querySelectorAll('[data-youth-all]').forEach(b => b.onclick = showAll);
   el.querySelectorAll('[data-youth-band]').forEach(b => b.onclick = () => {
+    if (b.getAttribute('aria-pressed') === 'true') return showAll();
     const [a, z] = b.dataset.youthBand.split('-');
-    Object.assign(youthState, { min: a === '0' ? '' : a, max: z === '200' ? '' : z });
+    Object.assign(youthState, { min: a === '0' ? '' : a, max: z });
     renderYouthDashboard();
   });
   el.querySelectorAll('[data-youth-kpi]').forEach(b => b.onclick = () => openYouthKpi(b.dataset.youthKpi));
@@ -217,6 +226,15 @@ function youthRowHtml(u, care, detail = '') {
       <small>${age != null ? `${age} anos` : 'Idade não informada'}${detail ? ` · ${detail}` : ''}</small></span>
     <span class="youth-tags">${tags}</span>
   </button></li>`;
+}
+
+// Texto do filtro de idade ativo ("15 anos", "até 12 anos", "de 13 a 16 anos").
+function youthAgeLabel() {
+  const { min, max } = youthState;
+  if (min !== '' && min === max) return `${min} anos`;
+  if (min === '') return `até ${max} anos`;
+  if (max === '') return `${min} anos ou mais`;
+  return `de ${min} a ${max} anos`;
 }
 
 // ── Distribuição por célula (rosquinha) ──
@@ -250,7 +268,7 @@ function youthCellDonutHtml(list) {
   const groups = youthCellGroups(list);
   const inCells = groups.reduce((s, g) => s + g.people.length, 0);
   const without = list.length - inCells;
-  if (!inCells) return `<section class="dash-box"><h3>Distribuição nas células</h3><p class="safety-note">Nenhum jovem em célula${list.length ? ' neste filtro' : ''}.</p></section>`;
+  if (!inCells) return `<section class="dash-box"><div class="youth-box-head"><h3>Distribuição nas células</h3>${youthState.min !== '' || youthState.max !== '' ? '<button class="ficha-chip" type="button" data-youth-all>Ver geral</button>' : ''}</div><p class="safety-note">Nenhum jovem em célula${list.length ? ' neste filtro' : ''}.</p></section>`;
   const GAP = groups.length > 1 ? 0.8 : 0;   // folga entre as fatias (2px da cor do fundo)
   let offset = 0;
   const arcs = groups.map((g, i) => {
@@ -262,7 +280,8 @@ function youthCellDonutHtml(list) {
     return arc;
   }).join('');
   return `<section class="dash-box youth-cells">
-    <h3>Distribuição nas células</h3>
+    <div class="youth-box-head"><h3>Distribuição nas células</h3>${youthState.min !== '' || youthState.max !== '' ? '<button class="ficha-chip" type="button" data-youth-all>Ver geral</button>' : ''}</div>
+    ${youthState.min !== '' || youthState.max !== '' ? `<p class="youth-note">Só ${youthAgeLabel()}.</p>` : '<p class="youth-note">Todas as células, de 12 a 18 anos.</p>'}
     <div class="cell-donut-wrap">
       <div class="cell-donut">
         <svg viewBox="0 0 42 42" aria-hidden="false" focusable="false">${arcs}</svg>

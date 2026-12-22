@@ -3354,3 +3354,10 @@ body.dark-mode .youth-cells { --cell-1:#338ced; --cell-2:#e76624; --cell-3:#00a8
   .cell-legend { width: 100%; }
   .youth-scroll { max-height: 380px; }
 }
+
+/* Dashboard de jovens · "Ver geral" e idade escolhida */
+.youth-box-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.youth-box-head h3 { margin: 0; }
+.youth-band.is-on span:first-child { color: var(--blue); font-weight: 800; }
+.youth-band.is-on { background: var(--soft); }
+.youth-band.is-off { opacity: 0.45; }
