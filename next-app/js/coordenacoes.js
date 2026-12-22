@@ -14,7 +14,7 @@
 const COORDINATIONS_COLLECTION = 'next_coordinations';
 
 const DEFAULT_COORDINATIONS = [
-  { id: 'Servo', name: 'Servos', coordinatorIds: [], functions: functionsMap.Servo },
+  { id: 'Servo', name: 'Suporte', coordinatorIds: [], functions: functionsMap.Servo },
   { id: 'Intercessao', name: 'Intercessão', coordinatorIds: ['usr_22'], functions: functionsMap.Intercessao },
   { id: 'Integracao', name: 'Integração', coordinatorIds: ['usr_20', 'usr_21'], functions: functionsMap.Integracao },
 ];

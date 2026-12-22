@@ -401,8 +401,12 @@ const NextDB = (() => {
     return item;
   }
 
+  // Várias gravações recusadas em sequência mostram um aviso só (não uma pilha deles).
+  let lastCloudErrorToast = 0;
   function reportCloudError(collection, error) {
     console.error(`Erro ao salvar em ${collection}:`, error.message);
+    if (Date.now() - lastCloudErrorToast < 8000) return;
+    lastCloudErrorToast = Date.now();
     if (typeof window.toast === 'function') {
       window.toast('Não foi possível salvar no servidor. Verifique sua permissão ou conexão e recarregue a página.', 'error', 6000);
     }

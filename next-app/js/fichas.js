@@ -72,7 +72,10 @@ function mayReadFile(id){
   const a=getMinistryAccess();
   return ['geral','pastoral'].includes(a.level) || (a.level==='coordenacao' && visibleServants(a).some(u=>u.id===id));
 }
+// Atualiza fichas em formato antigo. Só a liderança geral grava fichas e cadastros de outras
+// pessoas; para os demais o servidor recusaria cada gravação (e a ficha ausente já abre vazia).
 function migrateRecords(){
+  if(!canManage()) return;
   for(const u of getUsers()){
     const f=rawFile(u.id);
     if(f.schema===8) continue;

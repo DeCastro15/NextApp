@@ -3176,7 +3176,7 @@ body.dark-mode .view-switch-btn:not(.active) { color: #c9d6f2; }
 
 /* Privacidade e dados (Configurações) e autorização do responsável (Início) */
 .privacy-panel { margin-top: 18px; }
-@media (min-width: 981px) { .settings-layout > .privacy-panel { grid-column: 2; margin-top: 0; } }
+@media (min-width: 981px) { .settings-layout > .privacy-panel, .settings-layout > #pushPanel { grid-column: 2; margin-top: 0; } }
 #guardianConsents { margin: 0 0 18px; }
 .ghost-button.danger, .ficha-chip.danger { color: #dc2626; border-color: rgba(220,38,38,0.35); }
 .ghost-button.danger:hover, .ficha-chip.danger:hover { background: rgba(220,38,38,0.08); }
