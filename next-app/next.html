@@ -290,7 +290,10 @@
               </div>
               <h2>Cronograma Next</h2>
             </div>
-            <select class="ghost-button" id="agendaFilter" style="cursor: pointer; outline: none;"></select>
+            <div class="feed-head-actions">
+              <select class="ghost-button" id="agendaFilter" aria-label="Filtrar eventos" style="cursor: pointer;"></select>
+              <button class="primary-button add-notice-btn" id="addEventBtn" type="button" hidden>+ Adicionar evento</button>
+            </div>
           </div>
           <div class="calendar-strip" id="calendarStrip"></div>
           <div class="agenda-list" id="agendaList"></div>
@@ -478,48 +481,7 @@
               <p class="eyebrow">Produtos</p>
               <h2>Lojinha do Next</h2>
             </div>
-            <span class="small-badge">Vitrine</span>
-          </div>
-          
-          <div id="shopAdminPanel" class="hidden" style="margin-bottom: 24px;">
-            <form class="panel-form" id="shopManageForm">
-              <h3 id="shopFormTitle">Adicionar Produto</h3>
-              <input type="hidden" id="shopProductId" value="" />
-              <div class="field-grid">
-                <label>
-                  Nome do Produto
-                  <input type="text" id="shopProductTitle" placeholder="Camiseta Next" required />
-                </label>
-                <label>
-                  Valor / Preço
-                  <input type="text" id="shopProductPrice" placeholder="R$ 49,90" required />
-                </label>
-              </div>
-              <div class="field-grid">
-                <label>
-                  Quantidade em Estoque
-                  <input type="number" id="shopProductQuantity" placeholder="15" min="0" required />
-                </label>
-                <label>
-                  Imagem do Produto
-                  <label class="file-upload-btn" for="shopProductImage">
-                    🖼️ Escolher imagem
-                  </label>
-                  <input type="file" id="shopProductImage" accept="image/*" class="file-input-hidden" />
-                  <span class="file-name-display" id="shopProductImageName">Nenhum arquivo selecionado</span>
-                  <small id="shopProductImageHint" style="display: none; color: var(--blue); font-weight: 700; margin-top: 4px;">Imagem atual salva. Envie outra para trocar.</small>
-                </label>
-              </div>
-              <label>
-                Descrição
-                <textarea id="shopProductText" rows="3" placeholder="Insira os detalhes do modelo, tamanho ou cor" required></textarea>
-              </label>
-              <div style="display: flex; gap: 10px;">
-                <button class="primary-button" type="submit" id="shopSubmitBtn">Salvar Produto</button>
-                <button class="ghost-button" type="button" id="shopCancelBtn" style="display: none;">Cancelar</button>
-              </div>
-              <p class="form-message" id="shopAdminMessage" role="status"></p>
-            </form>
+            <button class="primary-button add-notice-btn" id="addProductBtn" type="button" hidden>+ Adicionar produto</button>
           </div>
 
           <div class="shop-grid" id="shopGrid"></div>
@@ -901,7 +863,9 @@
           <!-- Tabs de navegação interna -->
           <div id="ministryAccessBadge"></div>
 <div id="teamNotices"></div>
-          <div id="servosTabBar" role="group" aria-label="Seções da Área dos Servos" style="display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px;margin-bottom:20px;scrollbar-width:none;">
+          <div class="tabs-scroll">
+          <button class="tabs-arrow prev" type="button" data-tabs-move="-1" aria-label="Ver abas anteriores" hidden>‹</button>
+          <div id="servosTabBar" role="group" aria-label="Seções da Área dos Servos" style="display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px;scrollbar-width:none;">
             <button class="servos-tab active" data-stab="minhas-escalas" type="button">📅 Escalas</button>
 <button class="servos-tab" data-stab="meu-ministerio" type="button">Meu Ministério</button>
             <button class="servos-tab" data-stab="historico" type="button">📂 Histórico</button>
@@ -915,6 +879,8 @@
             <button class="servos-tab lider-only" data-stab="relatorios" type="button" style="display:none;">📝 Relatórios</button>
             <button class="servos-tab lider-only" data-stab="coordenacoes" type="button" style="display:none;">🧭 Coordenações</button>
             <button class="servos-tab lider-only" data-stab="dashboard" type="button" style="display:none;">📊 Dashboard</button>
+          </div>
+          <button class="tabs-arrow next" type="button" data-tabs-move="1" aria-label="Ver mais abas" hidden>›</button>
           </div>
 
           <!-- ══ TAB: Minhas Escalas (futuras) ══ -->
@@ -1518,6 +1484,7 @@
     <script src="js/notificacoes.js"></script>
     <script src="js/jovens.js"></script>
     <script src="js/minha-celula.js"></script>
+    <script src="js/loja-agenda.js"></script>
     <script src="js/contas.js"></script>
     <script src="js/main.js"></script>
     <script src="sw-register.js"></script>

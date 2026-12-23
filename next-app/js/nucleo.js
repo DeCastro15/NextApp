@@ -372,7 +372,6 @@ let profilePhotoData = "";
 let chatTargetName = "";
 let chatTargetId = "";
 let chatSearchTerm = "";
-let shopProductImageData = "";
 let currentAgendaFilter = 'todos';
 let selectedThreadId = "";
 
@@ -839,7 +838,7 @@ function setView(target) {
     // Garante que o toggle anônimo some para liderança ao abrir a aba
     const isStaff = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
     const anonToggle = document.querySelector(".anon-toggle");
-    if (anonToggle) anonToggle.style.display = isStaff ? "none" : "";
+    if (anonToggle) anonToggle.hidden = isStaff;
   }
   if (target === "oracao") markPrayerAsSeen();
   if (target === "grupos") { renderGroupList(); renderGroupChat(); renderChecklist(); }
@@ -930,6 +929,7 @@ function maybeShowWelcome() {
 function renderFeed() {
   const addBtn = document.getElementById('addNoticeBtn');
   if (addBtn) addBtn.hidden = !canPostNotice();
+  applyPublishButtons();
   const posts = getPosts();
   const recent = posts.filter(p => Number(p.createdAt) > Date.now() - 7 * 86400000).length;
   const badge = document.getElementById('feedNewBadge');
@@ -1347,8 +1347,8 @@ function renderAgendaDetail(index) {
       <span class="small-badge">${formatAudience(item.audience)}</span>
     </div>
     ${cellActionHtml}
-    ${canManage() && !isCellEvent ? `
-      <button class="ghost-button" id="deleteEventBtn" data-event-id="${item.id}" type="button" style="margin-top: 14px; color: #dc2626; border-color: #fca5a5; background: #fef2f2;">
+    ${!isCellEvent && canEditPublished(item) ? `
+      <button class="ghost-button" id="deleteEventBtn" data-event-id="${escapeHtml(item.id)}" type="button" style="margin-top: 14px; color: #dc2626; border-color: #fca5a5; background: #fef2f2;">
         Excluir Evento
       </button>
     ` : ""}

@@ -90,7 +90,7 @@ function renderYoungChat() {
   const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
   
   const anonToggle = document.querySelector(".anon-toggle");
-  if (anonToggle) anonToggle.style.display = isLeader ? "none" : "flex";
+  if (anonToggle) anonToggle.hidden = isLeader;
 
   const threadId = isLeader ? chatThreadId(chatTargetId, currentUser.id) : chatThreadId(currentUser.id, chatTargetId);
 

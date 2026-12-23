@@ -1,7 +1,7 @@
 // Arquivos do próprio site: rede primeiro (sempre a versão publicada mais nova) e
 // cache só como reserva offline. Por isso não é mais preciso trocar a versão a cada deploy;
 // mude CACHE apenas se a lista ASSETS mudar.
-const CACHE = 'next-v26';
+const CACHE = 'next-v27';
 const ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   './js/notificacoes.js',
   './js/jovens.js',
   './js/minha-celula.js',
+  './js/loja-agenda.js',
   './js/contas.js',
   './js/nucleo.js',
   './js/celulas.js',

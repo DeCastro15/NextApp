@@ -137,18 +137,42 @@ async function saveProfile(event) {
   }
 
 
-function renderEventAudienceOptions() {
-  const options = [
-    ["geral", "Geral (jovens e responsaveis)"],
-    ["jovens", "Somente jovens"],
-    ["responsaveis", "Somente responsaveis"],
-    ["servos", "Somente servos"],
-  ];
-  if (canManage()) options.push(["lideres", "Somente lideres"]);
+const EVENT_PLACE = 'AD Fonte de Vida';
 
-  document.querySelector("#eventAudience").innerHTML = options
-    .map(([value, label]) => `<option value="${value}">${label}</option>`)
-    .join("");
+function eventAudienceOptionsHtml() {
+  const options = [
+    ["geral", "Geral (jovens e responsáveis)"],
+    ["jovens", "Somente jovens"],
+    ["responsaveis", "Somente responsáveis"],
+    ["servos", "Somente servos"],
+    ["lideres", "Somente líderes"],
+  ];
+  return options.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+}
+
+function renderEventAudienceOptions() {
+  document.querySelector("#eventAudience").innerHTML = eventAudienceOptionsHtml();
+}
+
+// Evento da agenda no formato gravado (usado pela Gestão e pela aba Agenda).
+function eventRecord({ iso, time, title, detail, location, audience }) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const text = detail?.trim() || title.trim();
+  return {
+    id: `e_${Date.now()}`,
+    date: String(day),
+    month: date.toLocaleDateString("pt-BR", { month: "long" }),
+    year,
+    weekDay: date.toLocaleDateString("pt-BR", { weekday: "long" }),
+    time: time?.trim() || "--",
+    title: title.trim(),
+    text,
+    detail: text,
+    location: location?.trim() || EVENT_PLACE,
+    audience,
+    senderId: currentUser.id,
+  };
 }
 
 function renderServoOptions() {
@@ -368,23 +392,14 @@ async function saveEvent(event) {
     message.textContent = "Informe a data e o título do evento.";
     return;
   }
-  const [year, month, day] = iso.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  const detail = document.querySelector("#eventDetail").value.trim() || title;
-
-  const saved = await submitWrite(form, message, () => saveItem("next_events", {
-    id: `e_${Date.now()}`,
-    date: String(day),
-    month: date.toLocaleDateString("pt-BR", { month: "long" }),
-    year,
-    weekDay: date.toLocaleDateString("pt-BR", { weekday: "long" }),
-    time: document.querySelector("#eventTime").value.trim() || "--",
+  const date = new Date(iso + "T12:00:00");
+  const saved = await submitWrite(form, message, () => saveItem("next_events", eventRecord({
+    iso,
     title,
-    text: detail,
-    detail,
-    location: "AD Fonte de Vida",
+    time: document.querySelector("#eventTime").value,
+    detail: document.querySelector("#eventDetail").value,
     audience: document.querySelector("#eventAudience").value,
-  }));
+  })));
   if (!saved) return;
 
   form.reset();
@@ -408,6 +423,7 @@ async function saveProduct(event) {
     text: document.querySelector("#productText").value.trim() || "Produto Next.",
     price: document.querySelector("#productPrice").value.trim() || "Consultar",
     available: true,
+    senderId: currentUser.id,
   }));
   if (!saved) return;
 

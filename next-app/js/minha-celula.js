@@ -53,7 +53,8 @@ function cellPersonHtml(cell, p) {
   const request = p.kind === 'request';
   const canChat = ['lider', 'pastor', 'missionaria', 'admin'].includes(currentUser.role) || canManage();
   return `<li>
-    <div><strong>${escapeHtml(p.name)}</strong>
+    <span class="youth-avatar" aria-hidden="true">${escapeHtml(getProfileInitials(p.name))}</span>
+    <div class="cell-person"><strong>${escapeHtml(p.name)}</strong>
       ${request ? `<span>${escapeHtml(p.city || 'Cidade não informada')}${p.status === 'contacted' ? ' · mensagem enviada' : ''}</span>` : ''}</div>
     <div class="cell-person-actions">
       ${wa ? `<a class="ficha-chip" href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
@@ -70,31 +71,55 @@ function cellCardHtml(cell) {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
   const requests = people('request'), members = people('member');
   const act = (name, label, style = 'ghost-button') => `<button class="${style} compact" type="button" data-cell-act="${name}">${label}</button>`;
-  const list = (title, rows, empty) => `<section><h4>${title}${rows.length ? ` (${rows.length})` : ''}</h4>
+  const date = meeting && new Date(meeting.iso + 'T12:00:00');
+  const list = (title, rows, empty) => `<section class="cell-box"><h4>${title}${rows.length ? ` <span class="cell-count">${rows.length}</span>` : ''}</h4>
     ${rows.length ? `<ul class="cell-people">${rows.map(p => cellPersonHtml(cell, p)).join('')}</ul>` : `<p class="safety-note">${empty}</p>`}</section>`;
   return `
-    <p class="cell-info">Líderes: <strong>${escapeHtml(NextCells.leaderNames(cell))}</strong>
-      ${canManage() ? act('leaders', 'Escolher líderes') : ''}</p>
-    ${NextCells.record(cell).leaders?.length ? '' : '<p class="safety-note">Nenhuma conta ligada a esta célula ainda: só a liderança geral consegue responder por ela.</p>'}
-    <section class="cell-meeting">
-      <h4>Próximo encontro</h4>
-      ${meeting ? `
-        <p><strong>${escapeHtml(cellDateLabel(meeting.iso))}</strong> às ${escapeHtml(meeting.time)}<br>${escapeHtml(meeting.location)}</p>
-        <span class="small-badge ${CELL_STATUS[meeting.status].badge}">${CELL_STATUS[meeting.status].label}</span>
-        ${answer ? `<div class="cell-actions">
-          ${meeting.status === 'confirmed' ? '' : act('confirm', meeting.status === 'cancelled' ? 'Vai ter, sim' : 'Confirmar', 'primary-button')}
-          ${act('change', 'Mudar dia, horário ou local')}
-          ${meeting.status === 'cancelled' ? '' : act('cancel', 'Não vai ter')}
-        </div>` : ''}` : '<p class="safety-note">Sem encontros marcados.</p>'}
-    </section>
-    <section class="cell-meeting">
-      <h4>Férias</h4>
-      <p>${vacation ? `${vacation.from <= todayIso() ? 'De férias' : 'Férias marcadas'} de <strong>${formatIsoDate(vacation.from)}</strong> a <strong>${formatIsoDate(vacation.to)}</strong>.` : 'A célula não está de férias.'}</p>
-      ${answer ? `<div class="cell-actions">${act('vacation', vacation ? 'Mudar datas' : 'Vai ter férias')}${vacation ? act('endvacation', 'Tirar férias da agenda') : ''}</div>` : ''}
-    </section>
-    ${cellView.error ? `<p class="safety-note" role="alert">${escapeHtml(cellView.error)}</p>` : `
-      ${list('Pedidos para entrar', requests, 'Nenhum pedido esperando resposta.')}
-      ${list('Participantes', members, 'Ninguém ligado a esta célula no app ainda.')}`}`;
+    <div class="cell-leaders-row">
+      <span class="cell-label">Líderes</span>
+      ${NextCells.leaders(cell).map(l => `<span class="cell-leader"><i aria-hidden="true">${escapeHtml(getProfileInitials(l.name))}</i>${escapeHtml(l.name)}</span>`).join('')}
+      ${canManage() ? act('leaders', 'Escolher líderes') : ''}
+    </div>
+    ${NextCells.record(cell).leaders?.length ? '' : '<p class="cell-warning">Nenhuma conta ligada a esta célula ainda: só a liderança geral consegue responder por ela.</p>'}
+    <div class="cell-columns">
+      <div class="cell-column">
+        <section class="cell-box cell-meeting">
+          <h4>Próximo encontro</h4>
+          ${meeting ? `
+            <div class="cell-date-row">
+              <div class="cell-date" aria-hidden="true"><small>${date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small><strong>${date.getDate()}</strong></div>
+              <div class="cell-when">
+                <strong>${escapeHtml(cellDateLabel(meeting.iso))}, ${escapeHtml(meeting.time)}</strong>
+                <span>📍 ${escapeHtml(meeting.location)}</span>
+                <span class="small-badge ${CELL_STATUS[meeting.status].badge}">${CELL_STATUS[meeting.status].label}</span>
+              </div>
+            </div>
+            ${answer ? `<div class="cell-actions">
+              ${meeting.status === 'confirmed' ? '' : act('confirm', meeting.status === 'cancelled' ? 'Vai ter, sim' : 'Confirmar encontro', 'primary-button')}
+              ${act('change', 'Mudar dia, horário ou local')}
+              ${meeting.status === 'cancelled' ? '' : act('cancel', 'Não vai ter')}
+            </div>` : ''}` : '<p class="safety-note">Sem encontros marcados.</p>'}
+        </section>
+        <section class="cell-box cell-vacation">
+          <div><h4>🏖️ Férias</h4>
+            <p>${vacation ? `${vacation.from <= todayIso() ? 'De férias' : 'Marcadas'} de <strong>${formatIsoDate(vacation.from)}</strong> a <strong>${formatIsoDate(vacation.to)}</strong>.` : 'A célula não está de férias.'}</p></div>
+          ${answer ? `<div class="cell-actions">${act('vacation', vacation ? 'Mudar datas' : 'Vai ter férias')}${vacation ? act('endvacation', 'Tirar férias da agenda') : ''}</div>` : ''}
+        </section>
+      </div>
+      <div class="cell-column">
+        ${cellView.error ? `<p class="cell-warning" role="alert">${escapeHtml(cellView.error)}</p>` : `
+          ${list('Pedidos para entrar', requests, 'Nenhum pedido esperando resposta.')}
+          ${list('Participantes', members, 'Ninguém ligado a esta célula no app ainda.')}`}
+      </div>
+    </div>`;
+}
+
+// Totais no topo, para quem acompanha todas as células.
+function cellStatsHtml() {
+  return `<div class="cell-stats">${Object.values(CELL_STATUS).map(s => {
+    const n = allCells().filter(c => cellSummary(c) === s).length;
+    return `<div class="cell-stat ${s.badge}"><strong>${n}</strong><span>${s.label}</span></div>`;
+  }).join('')}</div>`;
 }
 
 function renderCellsView() {
@@ -103,14 +128,14 @@ function renderCellsView() {
   const open = new Set([...root.querySelectorAll('details[open]')].map(d => d.dataset.cell));
   const mine = ledCells();
   const others = canUseMinistryTools() && getMinistryAccess().level !== 'coordenacao' ? allCells().filter(c => !mine.includes(c)) : [];
-  const head = cell => `<span class="cell-head"><strong>${escapeHtml(cell.name)}</strong><small>${escapeHtml(cell.day)} às ${escapeHtml(cell.time)}</small></span>
+  const head = cell => `<span class="cell-head"><strong>${escapeHtml(cell.name)}</strong><small>${escapeHtml(cell.day)} às ${escapeHtml(cell.time)} · ${escapeHtml(cell.city)}</small></span>
     <span class="small-badge ${cellSummary(cell).badge}">${cellSummary(cell).label}</span>`;
-  root.innerHTML = mine.map(cell => `<article class="panel-form cell-panel" data-cell="${cell.id}"><header>${head(cell)}</header>${cellCardHtml(cell)}</article>`).join('')
-    + (others.length ? `${mine.length ? '<h3 class="cell-others">Outras células</h3>' : ''}${others.map(cell => {
+  root.innerHTML = (others.length ? cellStatsHtml() : '') + mine.map(cell => `<article class="panel-form cell-panel" data-cell="${cell.id}"><header>${head(cell)}</header>${cellCardHtml(cell)}</article>`).join('')
+    + (others.length ? `${mine.length ? '<h3 class="cell-others">Outras células</h3>' : ''}<div class="cell-grid">${others.map(cell => {
       const waiting = cellView.people.filter(p => p.kind === 'request' && p.cellId === cell.id).length;
       return `<details class="panel-form cell-panel" data-cell="${cell.id}" ${open.has(cell.id) ? 'open' : ''}><summary>${head(cell)}
         ${waiting ? `<span class="small-badge">${waiting} ${waiting === 1 ? 'pedido' : 'pedidos'}</span>` : ''}</summary>${cellCardHtml(cell)}</details>`;
-    }).join('')}` : '');
+    }).join('')}</div>` : '');
 }
 
 // Resumo na Gestão e lembrete na Home para quem lidera.

@@ -219,22 +219,6 @@ function bindEvents() {
     });
   }
 
-  const shopImageInput = document.querySelector("#shopProductImage");
-  if (shopImageInput) {
-    shopImageInput.addEventListener("change", (event) => {
-      const file = event.target.files?.[0];
-      if (!file) {
-        shopProductImageData = "";
-        return;
-      }
-      const reader = new FileReader();
-      reader.addEventListener("load", () => {
-        shopProductImageData = String(reader.result);
-      });
-      reader.readAsDataURL(file);
-    });
-  }
-
   [["#agendaPrevMonth", -1], ["#agendaNextMonth", 1]].forEach(([id, step]) => {
     document.querySelector(id)?.addEventListener("click", () => {
       const month = agendaMonthStart();
@@ -255,9 +239,9 @@ function bindEvents() {
 
   document.querySelector("#agendaDetail")?.addEventListener("click", (event) => {
     const deleteBtn = event.target.closest("#deleteEventBtn");
-    if (!deleteBtn || !canManage()) return;
+    const eventId = deleteBtn?.dataset.eventId;
+    if (!eventId || !canEditPublished(getAll("next_events", []).find(ev => ev.id === eventId))) return;
 
-    const eventId = deleteBtn.dataset.eventId;
     showConfirm(
       'Remover este evento do cronograma?',
       () => { NextDB.remove("next_events", eventId); renderCalendar(); }
@@ -365,97 +349,19 @@ function bindEvents() {
     reader.readAsDataURL(file);
   });
   
-  const shopForm = document.querySelector("#shopManageForm");
-  const shopImageHint = document.querySelector("#shopProductImageHint");
-
-  if (shopForm) {
-    shopForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!canManageShop()) return;
-      const id = document.querySelector("#shopProductId").value;
-      const title = document.querySelector("#shopProductTitle").value.trim();
-      const price = document.querySelector("#shopProductPrice").value.trim();
-      const quantity = parseInt(document.querySelector("#shopProductQuantity").value) || 0;
-      const text = document.querySelector("#shopProductText").value.trim();
-
-      let finalImage = shopProductImageData;
-      if (id && !finalImage) {
-        const existingProduct = getProducts().find(p => p.id === id);
-        if (existingProduct && existingProduct.image) {
-          finalImage = existingProduct.image;
-        }
-      }
-
-      const message = document.querySelector("#shopAdminMessage");
-      const saved = await submitWrite(shopForm, message, () => saveItem("next_products", {
-        id: id || `prod_${Date.now()}`,
-        title,
-        price,
-        quantity,
-        image: finalImage,
-        text,
-        available: true
-      }));
-      if (!saved) return;
-
-      message.textContent = id ? "Produto atualizado com sucesso!" : "Produto cadastrado com sucesso!";
-
-      shopForm.reset();
-      shopProductImageData = "";
-      if (shopImageHint) shopImageHint.style.display = "none";
-      document.querySelector("#shopProductId").value = "";
-      document.querySelector("#shopFormTitle").textContent = "Adicionar Produto";
-      document.querySelector("#shopCancelBtn").style.display = "none";
-      renderShop();
-    });
-
-    document.querySelector("#shopCancelBtn").addEventListener("click", () => {
-      shopForm.reset();
-      shopProductImageData = "";
-      if (shopImageHint) shopImageHint.style.display = "none";
-      document.querySelector("#shopProductId").value = "";
-      document.querySelector("#shopFormTitle").textContent = "Adicionar Produto";
-      document.querySelector("#shopCancelBtn").style.display = "none";
-      document.querySelector("#shopAdminMessage").textContent = "";
-    });
-  }
-
-  const shopGridEl = document.querySelector("#shopGrid");
-  if (shopGridEl) {
-    shopGridEl.addEventListener("click", (event) => {
-      if (!canManageShop()) return;
-      const editBtn = event.target.closest("[data-edit-product]");
-      const deleteBtn = event.target.closest("[data-delete-product]");
-
-      if (editBtn) {
-        const prodId = editBtn.dataset.editProduct;
-        const product = getProducts().find(p => p.id === prodId);
-        if (product) {
-          document.querySelector("#shopProductId").value = product.id;
-          document.querySelector("#shopProductTitle").value = product.title || "";
-          document.querySelector("#shopProductPrice").value = product.price || "";
-          document.querySelector("#shopProductQuantity").value = product.quantity ?? 0;
-          document.querySelector("#shopProductText").value = product.text || "";
-          
-          document.querySelector("#shopProductImage").value = "";
-          shopProductImageData = "";
-          if (shopImageHint) shopImageHint.style.display = product.image ? "block" : "none";
-          
-          document.querySelector("#shopFormTitle").textContent = "Editar Produto";
-          document.querySelector("#shopCancelBtn").style.display = "inline-block";
-          document.querySelector("#shopAdminPanel").scrollIntoView({ behavior: 'smooth' });
-        }
-      }
-
-      if (deleteBtn) {
-        const prodId = deleteBtn.dataset.deleteProduct;
-        showConfirm(
-          'Remover este produto definitivamente?',
-          () => { NextDB.remove("next_products", prodId); renderShop(); }
-        );
-      }
-    });
-  }
+  document.querySelector("#shopGrid")?.addEventListener("click", (event) => {
+    const editBtn = event.target.closest("[data-edit-product]");
+    const deleteBtn = event.target.closest("[data-delete-product]");
+    if (editBtn) openProductModal(editBtn.dataset.editProduct);
+    if (deleteBtn) {
+      const product = getProducts().find(p => p.id === deleteBtn.dataset.deleteProduct);
+      if (!product || !canEditPublished(product)) return;
+      showConfirm(
+        'Remover este produto definitivamente?',
+        () => { NextDB.remove("next_products", product.id); renderShop(); }
+      );
+    }
+  });
 
   // ---- File input: mostra nome do arquivo escolhido ----
   document.querySelectorAll('input[type="file"].file-input-hidden').forEach(input => {

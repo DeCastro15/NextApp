@@ -110,6 +110,31 @@ function initServoTabs() {
   });
 }
 
+// Setas nas pontas da barra quando há mais abas do que cabem na tela.
+function updateTabArrows() {
+  const bar = document.getElementById('servosTabBar');
+  const wrap = bar?.closest('.tabs-scroll');
+  if (!wrap) return;
+  const hiddenRight = bar.scrollWidth - bar.clientWidth - bar.scrollLeft;
+  wrap.querySelector('[data-tabs-move="-1"]').hidden = bar.scrollLeft < 4;
+  wrap.querySelector('[data-tabs-move="1"]').hidden = hiddenRight < 4;
+}
+
+(function bindTabArrows() {
+  const bar = document.getElementById('servosTabBar');
+  const wrap = bar?.closest('.tabs-scroll');
+  if (!wrap) return;
+  bar.addEventListener('scroll', updateTabArrows, { passive: true });
+  new ResizeObserver(updateTabArrows).observe(bar);
+  wrap.addEventListener('click', e => {
+    const arrow = e.target.closest('[data-tabs-move]');
+    if (arrow) bar.scrollBy({ left: Number(arrow.dataset.tabsMove) * bar.clientWidth * 0.7, behavior: 'smooth' });
+    // Aba meio escondida: traz inteira para a tela, sem ficar embaixo da seta.
+    const tab = e.target.closest('.servos-tab');
+    if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  });
+})();
+
 // ── Escalas passadas ──
 function renderPastScales() {
   const container = document.getElementById('myPastScales');

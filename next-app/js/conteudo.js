@@ -612,25 +612,15 @@ function deleteContentItem(type, id) {
   });
 }
 
-function canManageShop() {
-  return canManage();
-}
-
 function renderShop() {
-  const isManager = canManageShop();
-  
-  const adminPanel = document.querySelector("#shopAdminPanel");
-  if (adminPanel) {
-    adminPanel.classList.toggle("hidden", !isManager);
-  }
-
   const products = getProducts();
   document.querySelector("#shopGrid").innerHTML = !products.length
     ? '<p class="safety-note">Nenhum produto na loja por enquanto.</p>'
     : products.map(
       (product) => {
-        const styleArt = product.image 
-          ? `background-image: url('${product.image}'); background-size: cover; background-position: center;` 
+        const image = safeImageUrl(product.image);
+        const styleArt = image
+          ? `background-image: url('${image}'); background-size: cover; background-position: center;` 
           : '';
           
         return `
@@ -643,10 +633,10 @@ function renderShop() {
             </div>
             <div class="shop-card-footer" style="margin-top: 14px;">
               <strong>${escapeHtml(product.price)}</strong>
-              ${isManager ? `
+              ${canEditPublished(product) ? `
                 <div class="shop-card-actions">
-                  <button class="ghost-button" type="button" data-edit-product="${product.id}" style="padding: 4px 8px; min-height: 28px; font-size: 0.75rem;">Editar</button>
-                  <button class="ghost-button" type="button" data-delete-product="${product.id}" style="padding: 4px 8px; min-height: 28px; font-size: 0.75rem; color: #dc2626; border-color: #fca5a5; background: #fef2f2;">Remover</button>
+                  <button class="ghost-button" type="button" data-edit-product="${escapeHtml(product.id)}" style="padding: 4px 8px; min-height: 28px; font-size: 0.75rem;">Editar</button>
+                  <button class="ghost-button" type="button" data-delete-product="${escapeHtml(product.id)}" style="padding: 4px 8px; min-height: 28px; font-size: 0.75rem; color: #dc2626; border-color: #fca5a5; background: #fef2f2;">Remover</button>
                 </div>
               ` : ""}
             </div>

@@ -140,6 +140,7 @@ function applyMinistryTabs() {
     tab.setAttribute('aria-controls','stab-'+key);
     document.getElementById('stab-'+key).style.display = on ? '' : 'none';
   }
+  updateTabArrows();
   renderMinistryBadge();
   renderNotices();
 }
