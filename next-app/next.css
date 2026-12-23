@@ -3366,3 +3366,29 @@ body.dark-mode .youth-cells { --cell-1:#338ced; --cell-2:#e76624; --cell-3:#00a8
 .youth-band.is-on span:first-child { color: var(--blue); font-weight: 800; }
 .youth-band.is-on { background: var(--soft); }
 .youth-band.is-off { opacity: 0.45; }
+
+/* ── Minha célula ── */
+.nav-item[data-target="celula"] { --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5'/%3E%3Ccircle cx='12' cy='13' r='2'/%3E%3Cpath d='M8.5 20a3.5 3.5 0 0 1 7 0'/%3E%3C/svg%3E"); }
+.cells-root { display: grid; gap: 14px; }
+.cell-panel { display: grid; gap: 14px; }
+.cell-panel > header, .cell-panel > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cell-panel > summary { cursor: pointer; min-height: 44px; }
+.cell-panel[open] > summary { margin-bottom: 12px; }
+details.cell-panel > * + * { margin-top: 12px; }
+.cell-head { flex: 1; min-width: 180px; display: grid; }
+.cell-head strong { font-size: 1.05rem; color: var(--ink); }
+.cell-head small, .cell-info { color: var(--muted); font-size: 0.86rem; }
+.cell-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.cell-panel h4 { margin: 0 0 6px; font-size: 0.92rem; color: var(--ink); }
+.cell-meeting { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--soft); padding: 12px; }
+.cell-meeting p { margin: 0 0 8px; }
+.cell-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cell-actions button { min-height: 42px; }
+.cell-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cell-people li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+.cell-people li > div:first-child { display: grid; }
+.cell-people span { font-size: 0.8rem; color: var(--muted); }
+.cell-person-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.cell-others { margin: 6px 0 0; }
+.cell-pick { display: grid; gap: 10px; max-height: 300px; overflow-y: auto; }
+.cell-pick small { display: block; font-weight: 500; color: var(--muted); }

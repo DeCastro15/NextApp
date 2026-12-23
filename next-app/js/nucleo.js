@@ -479,6 +479,7 @@ function allowedViews() {
     base.add('escalas');
   }
   if (isYouthLeader()) base.add('jovens');
+  if (canSeeCells()) base.add('celula');
   return [...base];
 }
 
@@ -790,6 +791,7 @@ function setupPermissions() {
   views.forEach(view => view.classList.toggle('blocked-view',!allowed.has(view.id)));
   // Quem também faz pedido de oração vê "Falar com a liderança" com as duas opções;
   // a liderança, que responde em Mensagens, vê só "Conversar".
+  applyCellNav();
   const talk = allowed.has('oracao');
   updateConversaNavLabel();
   document.querySelectorAll('.view-switch').forEach(el => { el.hidden = !(talk && allowed.has('conversa')); });
@@ -844,6 +846,7 @@ function setView(target) {
   if (target === "mensagens") { renderLeaderInbox(); markMessagesAsSeen(); }
   if (target === "gestao") renderAdminLists();
   if (target === "jovens") openYouthView();
+  if (target === "celula") openCellsView();
   if (target === "conteudo") renderContent();
   if (target === "culto") renderCultStatus();
   if (target === "perfil") renderPerfil();
@@ -1209,6 +1212,7 @@ function heroHighlights(now = new Date()) {
   const LIVE_MS = 2 * 3600000;
   const horizon = now.getTime() + 14 * 86400000;
   const items = getEvents()
+    .filter(ev => !['cancelled', 'vacation'].includes(ev.cellStatus))
     .map(ev => ({ ev, start: eventStartMs(ev) }))
     .filter(x => x.start && x.start + LIVE_MS > now.getTime());
 
@@ -1249,7 +1253,7 @@ function paintHero() {
     ? (isToday ? `Hoje tem Next${time ? ' às ' + time : ''}` : 'Culto Next')
     : ev.title;
   const meta = [live || isToday ? (live ? 'Agora' : time ? `Hoje às ${time}` : 'Hoje') : `${when}${time ? ' às ' + time : ''}`,
-    ev.location].filter(Boolean).join(' · ');
+    ev.location, ev.cellStatus === 'pending' && 'a confirmar'].filter(Boolean).join(' · ');
   const many = heroState.items.length > 1;
   el.innerHTML = `
     <p class="eyebrow">${escapeHtml(eyebrow)}</p>
@@ -1315,8 +1319,8 @@ function renderAgendaDetail(index) {
   const cellData = isCellEvent ? (window.NEXT_CELLS || []).find(c => c.id === item.cellId) : null;
   let cellActionHtml = '';
   if (isCellEvent) {
-    const leaders = cellData ? cellData.leaders.join(', ') : 'a liderança';
-    const status = item.pendingCell ? 'Pedido enviado · aguardando a liderança confirmar'
+    const leaders = cellData ? NextCells.leaderNames(cellData) : 'a liderança';
+    const status = item.pendingCell ? 'Pedido enviado · aguardando o líder aceitar'
       : item.childName ? `${item.childName} está nesta célula` : 'Você está nesta célula';
     cellActionHtml = `
       <div style="margin-top:14px;padding:12px 14px;background:rgba(47,115,248,0.07);border:1px solid rgba(47,115,248,0.2);border-radius:10px;">
@@ -1336,6 +1340,7 @@ function renderAgendaDetail(index) {
     <h3>${escapeHtml(item.title)}</h3>
     <p>${escapeHtml(item.detail || item.text)}</p>
     <div class="agenda-detail-meta">
+      ${isCellEvent ? `<span class="small-badge ${CELL_STATUS[item.cellStatus].badge}">${CELL_STATUS[item.cellStatus].label}</span>` : ''}
       <span class="small-badge">${escapeHtml(eventWeekDay(item))}, ${new Date(parseEventDate(item)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</span>
       <span class="small-badge">${escapeHtml(item.time || "--")}</span>
       <span class="small-badge">${escapeHtml(item.location || "AD Fonte de Vida")}</span>

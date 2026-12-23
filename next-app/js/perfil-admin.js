@@ -124,7 +124,7 @@ async function saveProfile(event) {
     if(c){
      for(const a of getAll('next_cell_interests',[]).filter(a=>a.userId===currentUser.id&&a.status==='pending'))saveItem('next_cell_interests',{...a,status:'cancelled'});
      saveItem('next_cell_interests',{id:uidNext(),cellId:c.id,cellName:c.name,userId:currentUser.id,userName:profile.name,userCity:profile.city,createdAt:Date.now(),status:'pending'});
-     toast('Solicitação de célula enviada à liderança.','success');
+     toast('Pedido enviado ao líder da célula.','success');
      renderCalendar();
     }
   }else delete profile.responsible;
@@ -260,77 +260,6 @@ function renderPrayerAdminList() {
   }).join("");
 }
 
-// Painel de confirmação semanal de células (visível para líderes na aba Gestão)
-function renderCellWeekPanel() {
-  const container = document.querySelector('#cellWeekPanel');
-  if (!container) return;
-  if (!canManage()) { container.style.display = 'none'; return; }
-
-  const cells = (window.NEXT_CELLS || []).filter(cell => {
-    // Mostra apenas as células cujos líderes incluem o usuário logado (ou todas para admin/pastor)
-    if (canManageAll()) return true;
-    return cell.leaders.some(l => l.toLowerCase().includes(currentUser.name.toLowerCase()));
-  });
-
-  if (!cells.length) {
-    container.innerHTML = '<p class="safety-note">Nenhuma célula vinculada ao seu perfil.</p>';
-    return;
-  }
-
-  const confirmations = getCellConfirmations();
-  const today = new Date();
-  const thisWeekKey = getIsoWeekKey(today);
-
-  container.style.display = 'block';
-  container.innerHTML = cells.map(cell => {
-    const confirmedWeek = confirmations[cell.id];
-    const nextAllowed   = confirmedWeek ? shiftWeekKey(confirmedWeek, 1) : thisWeekKey;
-    const alreadyDone   = confirmedWeek === thisWeekKey;
-    const isBlocked     = !alreadyDone && nextAllowed > thisWeekKey;
-
-    // Data da próxima ocorrência desta célula
-    const nextDate = getUnlockedCellDate(cell.id, cell.weekdayNum);
-    const dateLabel = nextDate
-      ? nextDate.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
-      : 'Aguardando confirmação da semana anterior';
-
-    let statusBadge = '';
-    let actionHtml  = '';
-
-    if (alreadyDone) {
-      statusBadge = `<span class="small-badge badge-ok">✓ Confirmada</span>`;
-      actionHtml  = `<p style="font-size:0.82rem;color:var(--muted);margin-top:6px;">Próxima: ${dateLabel}</p>`;
-    } else if (isBlocked) {
-      statusBadge = `<span class="small-badge badge-blocked">Bloqueada</span>`;
-      actionHtml  = `<p style="font-size:0.82rem;color:var(--muted);margin-top:6px;">Confirme a semana atual para desbloquear a próxima.</p>`;
-    } else {
-      statusBadge = `<span class="small-badge badge-pending">Pendente</span>`;
-      actionHtml  = `
-        <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Próximo encontro: <strong>${dateLabel}</strong></p>
-        <button class="primary-button compact btn-confirm-cell-week" data-cell-id="${cell.id}" type="button"
-          style="margin-top:10px;font-size:0.82rem;min-height:36px;width:100%;">
-          ✓ Confirmar célula desta semana
-        </button>
-      `;
-    }
-
-    return `
-      <article class="admin-list-item" style="gap:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-          <div>
-            <strong style="font-size:1.05rem;">${cell.name}</strong>
-            <span style="display:block;font-size:0.8rem;color:var(--blue);font-weight:800;text-transform:uppercase;">
-              ${cell.day} às ${cell.time} · ${cell.location}
-            </span>
-          </div>
-          ${statusBadge}
-        </div>
-        ${actionHtml}
-      </article>
-    `;
-  }).join('');
-}
-
 function renderApplicationsList() {
   const list = document.querySelector("#applicationsAdminList");
   if (!list) return;
@@ -398,54 +327,9 @@ function renderAdminLists() {
   renderDeletionRequests();
   renderEventAudienceOptions();
   renderPrayerAdminList();
-  renderCellPendingList();
-  renderCellWeekPanel();
+  renderCellsBrief();
   renderJourneyApprovalList();
   renderRoleAdminOptions();
-}
-
-function renderCellPendingList() {
-  if (!canManage()) return;
-  const container = document.querySelector("#cellPendingAdminList");
-  if (!container) return;
-
-  const interests = dbApi?.getAll("next_cell_interests") || [];
-  const pending = interests.filter(i => i.status === "pending");
-
-  if (!pending.length) {
-    container.innerHTML = "<p class='safety-note'>Nenhum jovem aguardando confirmação de célula.</p>";
-    return;
-  }
-
-  const cells = window.NEXT_CELLS || [];
-
-  container.innerHTML = pending.map(item => {
-    const cell = cells.find(c => c.id === item.cellId);
-    return `
-      <article class="admin-list-item" style="gap:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-          <div>
-            <strong style="font-size:1.05rem;">${escapeHtml(item.userName)}</strong>
-            <span style="display:block;font-size:0.8rem;color:var(--blue);font-weight:800;text-transform:uppercase;">
-              ${escapeHtml(item.cellName)} · ${escapeHtml(item.userCity || "Cidade não informada")}
-            </span>
-          </div>
-          <span class="small-badge badge-pending">
-            Pendente
-          </span>
-        </div>
-        ${cell ? `<p style="font-size:0.82rem;color:var(--muted);">📅 ${cell.day} às ${cell.time} · 📍 ${cell.location}</p>` : ""}
-        <div class="btn-row">
-          <button class="primary-button compact btn-confirm-cell" data-interest-id="${item.id}" data-user-name="${escapeHtml(item.userName)}" type="button">
-            Confirmar presença
-          </button>
-          <button class="ghost-button btn-contact-cell" data-interest-id="${item.id}" data-user-id="${item.userId}" data-user-name="${escapeHtml(item.userName)}" type="button">
-            Entrar em contato
-          </button>
-        </div>
-      </article>
-    `;
-  }).join("");
 }
 
 async function savePost(event) {

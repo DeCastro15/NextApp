@@ -26,71 +26,52 @@ function shiftWeekKey(weekKey, n) {
   return getIsoWeekKey(targetMonday);
 }
 
-// Chave de armazenamento das confirmações por célula
-const CELL_CONFIRM_KEY = 'next_cell_week_confirmed';
-
-// Fica no Supabase (next_settings) para todos os jovens verem a mesma semana liberada.
-function getCellConfirmations() {
-  const data = getValue(CELL_CONFIRM_KEY, {});
-  return data && typeof data === 'object' ? data : {};
+// Segunda-feira (horário local) da semana.
+function weekMonday(weekKey) {
+  const [yr, wk] = weekKey.split('-W').map(Number);
+  const jan4 = new Date(yr, 0, 4);
+  return new Date(yr, 0, 4 - (jan4.getDay() || 7) + 1 + (wk - 1) * 7);
 }
 
-function setCellConfirmation(cellId, weekKey) {
-  setValue(CELL_CONFIRM_KEY, { ...getCellConfirmations(), [cellId]: weekKey });
+// ── Encontro de cada semana ──
+// Aparece sempre como "a confirmar"; o líder da célula confirma, muda ou avisa que não vai ter.
+const CELL_STATUS = {
+  pending:   { label: 'A confirmar', badge: 'badge-pending' },
+  confirmed: { label: 'Confirmada', badge: 'badge-ok' },
+  cancelled: { label: 'Não vai ter', badge: 'badge-blocked' },
+  vacation:  { label: 'De férias', badge: 'badge-blocked' },
+};
+
+function cellMeeting(cell, weekKey) {
+  const answer = dbApi.getOne('next_cell_weeks', `${cell.id}_${weekKey}`) || {};
+  const day = weekMonday(weekKey);
+  day.setDate(day.getDate() + (cell.weekdayNum + 6) % 7);
+  const iso = answer.date || isoLocal(day);
+  const vacation = NextCells.vacation(cell);
+  return {
+    weekKey, iso,
+    time: answer.time || cell.time,
+    location: answer.location || cell.location,
+    status: vacation && iso >= vacation.from && iso <= vacation.to ? 'vacation' : answer.status || 'pending',
+  };
 }
 
-// Retorna a Date da próxima ocorrência de weekdayNum a partir de fromDate (inclusive).
-function nextOccurrenceFrom(weekdayNum, fromDate) {
-  const d = new Date(fromDate);
-  d.setHours(0, 0, 0, 0);
-  let tries = 0;
-  while (d.getDay() !== weekdayNum && tries < 8) {
-    d.setDate(d.getDate() + 1);
-    tries++;
+// Próximo encontro a acontecer (pula as férias).
+function nextCellMeeting(cell) {
+  const today = todayIso();
+  const week = getIsoWeekKey(new Date());
+  for (let i = -1; i < 60; i++) {
+    const m = cellMeeting(cell, shiftWeekKey(week, i));
+    if (m.iso >= today && m.status !== 'vacation') return m;
   }
-  return tries < 8 ? d : null;
-}
-
-// Retorna a Date da ocorrência de célula visível para a semana atual.
-// Retorna null se bloqueada (semana anterior não confirmada).
-function getUnlockedCellDate(cellId, weekdayNum) {
-  const confirmations = getCellConfirmations();
-  const confirmedWeek = confirmations[cellId]; // semana já confirmada pelo líder
-  const today = new Date();
-  const thisWeekKey = getIsoWeekKey(today);
-
-  // Primeira vez: não há confirmação anterior — mostra a ocorrência desta semana
-  // para que o líder possa confirmar.
-  if (!confirmedWeek) {
-    // Encontra a segunda-feira desta semana ISO
-    const monday = new Date(today);
-    const dow = monday.getDay() || 7;
-    monday.setDate(monday.getDate() - dow + 1);
-    monday.setHours(0, 0, 0, 0);
-    return nextOccurrenceFrom(weekdayNum, monday);
-  }
-
-  // A semana cujo evento pode ser exibido = confirmedWeek + 1
-  const allowedWeek = shiftWeekKey(confirmedWeek, 1);
-
-  // Só exibe se a semana permitida é a atual ou anterior (nunca adiantada)
-  if (allowedWeek > thisWeekKey) return null; // bloqueada: líder não confirmou ainda
-
-  // Encontra a ocorrência na semana permitida
-  const [yr, wk] = allowedWeek.split('-W').map(Number);
-  const jan4 = new Date(Date.UTC(yr, 0, 4));
-  const startOfWeek1 = new Date(jan4);
-  startOfWeek1.setUTCDate(jan4.getUTCDate() - (jan4.getUTCDay() || 7) + 1);
-  const allowedMonday = new Date(startOfWeek1);
-  allowedMonday.setUTCDate(startOfWeek1.getUTCDate() + (wk - 1) * 7);
-  allowedMonday.setHours(0, 0, 0, 0);
-
-  return nextOccurrenceFrom(weekdayNum, allowedMonday);
+  return null;
 }
 
 // ── Encontros de célula na Agenda ──
 // Não são gravados: cada aparelho monta os da própria pessoa a partir da célula dela (ou do pedido
-// em andamento) e das semanas confirmadas pela liderança. Assim ninguém recebe os encontros dos outros.
+// em andamento) e das respostas do líder. Assim ninguém recebe os encontros dos outros.
+const CELL_WEEKS_AHEAD = 8;
+
 function cellOfPerson(person) {
   if (person?.cellId) return { cellId: person.cellId, pending: false };
   const request = getAll('next_cell_interests', [])
@@ -99,26 +80,46 @@ function cellOfPerson(person) {
   return request ? { cellId: request.cellId, pending: request.status !== 'confirmed' } : null;
 }
 
-function cellEventFor(person, child = false) {
+function cellEventsFor(person, child = false) {
   const membership = cellOfPerson(person);
   const cell = membership && (window.NEXT_CELLS || []).find(c => c.id === membership.cellId);
-  const date = cell && getUnlockedCellDate(cell.id, cell.weekdayNum);
-  if (!date) return null;
+  if (!cell) return [];
+  const thisWeek = getIsoWeekKey(new Date());
+  const monday = isoLocal(weekMonday(thisWeek));
+  const today = todayIso();
+  const meetings = Array.from({ length: CELL_WEEKS_AHEAD + 1 }, (_, i) => cellMeeting(cell, shiftWeekKey(thisWeek, i - 1)))
+    .filter(m => m.iso >= today || (m.iso >= monday && m.status === 'confirmed'));
+  // As férias aparecem uma vez só, com o período.
+  const firstOff = meetings.find(m => m.status === 'vacation');
+  return meetings.filter(m => m.status !== 'vacation' || m === firstOff)
+    .map(m => cellEvent(cell, m, person, child, membership.pending));
+}
+
+function cellEvent(cell, meeting, person, child, pendingCell) {
+  const date = new Date(meeting.iso + 'T12:00:00');
+  const vacation = NextCells.vacation(cell);
+  const who = child ? ` de ${person.name}` : '';
+  const off = {
+    vacation: [`Célula${who} de férias — ${cell.name}`, vacation && `Sem encontros de ${formatIsoDate(vacation.from)} a ${formatIsoDate(vacation.to)}.`],
+    cancelled: [`Sem célula${who} nesta semana — ${cell.name}`, 'O líder avisou que não vai ter encontro.'],
+  }[meeting.status];
+  const text = off ? off[1] : `${CELL_STATUS[meeting.status].label} · Encontro de célula em ${meeting.location}.`;
   return {
-    id: `cell_${cell.id}_${person.id}_${date.getTime()}`,
+    id: `cell_${cell.id}_${person.id}_${meeting.weekKey}`,
     date: String(date.getDate()),
     month: date.toLocaleDateString('pt-BR', { month: 'long' }),
     year: date.getFullYear(),
     weekDay: date.toLocaleDateString('pt-BR', { weekday: 'long' }),
-    time: cell.time,
-    title: child ? `Célula de ${person.name} — ${cell.name}` : `Célula — ${cell.name}`,
-    text: `Encontro de célula em ${cell.location}.`,
-    detail: `Célula ${cell.name} com ${cell.leaders.join(', ')} em ${cell.location}.`,
-    location: cell.location,
+    time: meeting.time,
+    title: off ? off[0] : `Célula${who} — ${cell.name}`,
+    text,
+    detail: off ? text : `Célula com ${NextCells.leaderNames(cell)} em ${meeting.location}.`,
+    location: meeting.location,
     audience: currentUser.role === 'responsavel' ? 'responsaveis' : 'jovens',
     isCellEvent: true,
+    cellStatus: meeting.status,
     cellId: cell.id,
-    pendingCell: membership.pending,
+    pendingCell,
     childName: child ? person.name : '',
   };
 }
@@ -129,17 +130,7 @@ function myCellEvents() {
   const me = users.find(u => u.id === currentUser.id) || currentUser;
   const children = currentUser.role === 'responsavel'
     ? users.filter(u => u.guardianId === currentUser.id && u.guardianState === 'confirmed') : [];
-  return [cellEventFor(me), ...children.map(u => cellEventFor(u, true))].filter(Boolean);
-}
-
-// Confirmação da célula da semana pelo líder: libera o encontro da semana seguinte na Agenda.
-function confirmCellWeek(cellId) {
-  if (!(window.NEXT_CELLS || []).some(c => c.id === cellId)) return;
-  const confirmedWeek = getCellConfirmations()[cellId];
-  // A semana a confirmar é a atual (ou a desbloqueada se ainda não confirmada)
-  setCellConfirmation(cellId, confirmedWeek ? shiftWeekKey(confirmedWeek, 1) : getIsoWeekKey(new Date()));
-  renderCalendar();
-  renderCellWeekPanel();
+  return [...cellEventsFor(me), ...children.flatMap(u => cellEventsFor(u, true))];
 }
 
 function selectAgendaItem(index) {

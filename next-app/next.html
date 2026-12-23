@@ -160,6 +160,9 @@
             <button class="nav-item" type="button" data-target="jovens">
               Dashboard de jovens
             </button>
+            <button class="nav-item" type="button" data-target="celula">
+              Minha célula
+            </button>
           </div>
           <div class="nav-group" data-group="conta">
             <p class="nav-group-title">Conta</p>
@@ -260,6 +263,8 @@
           </div>
           <!-- Lembrete de chamada (coordenadores) -->
           <div id="callReminderCard" class="call-reminder" role="status" hidden></div>
+          <!-- Lembrete de confirmação (líderes de célula) -->
+          <div id="cellReminderCard" class="call-reminder" role="status" hidden></div>
           <!-- Versículo do dia -->
           <div id="dailyVerseCard" style="
             border:1px solid var(--line); border-radius:var(--radius);
@@ -860,6 +865,10 @@
           <div id="youthDash" class="youth-dash"></div>
         </section>
 
+        <section class="view" id="celula" data-title="Minha célula">
+          <div id="cellsRoot" class="cells-root"></div>
+        </section>
+
         <section class="view" id="mensagens" data-title="Mensagens">
           <div class="chat-layout">
             <aside class="leader-panel">
@@ -1343,15 +1352,9 @@
             </form>
 
             <article class="panel-form" style="grid-column: 1 / -1;">
-              <h3>📅 Confirmação Semanal de Células</h3>
-              <p style="font-size:0.85rem;color:var(--muted);margin-bottom:12px;">Confirme a célula desta semana para desbloquear a próxima na agenda dos jovens.</p>
-              <div class="admin-list" id="cellWeekPanel"></div>
-            </article>
-
-            <article class="panel-form" style="grid-column: 1 / -1;">
-              <h3>🔥 Jovens Interessados em Células</h3>
-              <p style="font-size:0.85rem;color:var(--muted);margin-bottom:12px;">Jovens que clicaram em Participar e aguardam confirmação da liderança.</p>
-              <div class="admin-list" id="cellPendingAdminList"></div>
+              <h3>🏠 Células</h3>
+              <p class="safety-note" id="cellsBrief"></p>
+              <button class="primary-button" type="button" data-target="celula">Abrir células</button>
             </article>
 
             <article class="panel-form" style="grid-column: 1 / -1;">
@@ -1514,6 +1517,7 @@
     <script src="js/privacidade.js"></script>
     <script src="js/notificacoes.js"></script>
     <script src="js/jovens.js"></script>
+    <script src="js/minha-celula.js"></script>
     <script src="js/contas.js"></script>
     <script src="js/main.js"></script>
     <script src="sw-register.js"></script>

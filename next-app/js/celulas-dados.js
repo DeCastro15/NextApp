@@ -91,3 +91,18 @@ window.NEXT_CELLS = [
     phones: ['(27) 99701-3015'],
   },
 ];
+
+// Líderes e férias vêm do banco (tabela next_cells). Usado no login e no app.
+window.NextCells = {
+  record: (cell) => NextDB.getOne('next_cells', cell?.id) || {},
+  hasSurname: (name) => String(name || '').trim().split(/\s+/).filter((part) => part.length > 1).length >= 2,
+  // Contas ligadas à célula, com nome e sobrenome; sem ligação, os nomes da lista acima.
+  leaders(cell) {
+    const linked = this.record(cell).leaders || [];
+    if (!linked.length) return (cell?.leaders || []).map((name) => ({ id: '', name }));
+    const users = new Map(NextDB.getAll('next_users').map((u) => [u.id, u.name]));
+    return linked.map((l) => ({ id: l.id, name: this.hasSurname(users.get(l.id)) ? users.get(l.id) : l.name }));
+  },
+  leaderNames(cell) { return this.leaders(cell).map((l) => l.name).join(' e '); },
+  vacation(cell) { const v = this.record(cell).vacation; return v?.from && v?.to ? v : null; },
+};

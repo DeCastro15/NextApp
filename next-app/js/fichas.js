@@ -514,7 +514,7 @@ function nBox(id,title,html){
 }
 function nextCell(u){
  const cell=(window.NEXT_CELLS||[]).find(c=>c.id===u.cellId);
- return cell?[cell.name,cell.leaders.join(' e ')].join(' · '):u.cellName||(u.hasCell?'Participa · célula a confirmar':u.hasCell===false?'Sem célula':'Não informada');
+ return cell?[cell.name,NextCells.leaderNames(cell)].join(' · '):u.cellName||(u.hasCell?'Participa · célula a confirmar':u.hasCell===false?'Sem célula':'Não informada');
 }
 function myMinistry(){
  const u=personNext(currentUser.id),root=elNext('stab-meu-ministerio');

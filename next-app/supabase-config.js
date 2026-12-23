@@ -128,14 +128,16 @@ const USE_MOCK_DB = FORCE_MOCK_DB || IS_TEST_SESSION; // true = dados locais nes
 const MINISTRY_TABLES = ['next_users', 'next_coordinations', 'next_servo_files', 'next_servo_reports',
   'next_scales', 'next_attendance', 'next_occurrences', 'next_servo_blocks', 'next_applications',
   // Dashboard de jovens (supabase/jovens.sql): só a liderança lê e grava.
-  'next_youth_care', 'next_culto_counts'];
+  'next_youth_care', 'next_culto_counts',
+  // Células (supabase/celulas.sql): líderes, férias e resposta de cada semana.
+  'next_cells', 'next_cell_weeks'];
 // Conteúdo compartilhado entre as pessoas (supabase/compartilhado.sql):
 const SHARED_TABLES = ['next_posts', 'next_events', 'next_products', 'next_playlists', 'next_planos',
   'next_messages', 'next_prayers', 'next_group_messages', 'next_week_group_messages',
   'next_biblerats_posts', 'next_cell_interests', 'next_checklist', 'next_journey_requests'];
 const CLOUD_TABLES = [...MINISTRY_TABLES, ...SHARED_TABLES];
 // Valores únicos (não listas), guardados na tabela next_settings com id = chave.
-const CLOUD_VALUES = ['next_cult_status', 'next_cell_week_confirmed'];
+const CLOUD_VALUES = ['next_cult_status'];
 const CLOUD_KEYS = [...CLOUD_TABLES, ...CLOUD_VALUES];
 
 // ---------------------------------------------------------------------------
@@ -587,6 +589,37 @@ const NextDB = (() => {
   }
 
   // Exclusão definitiva de uma conta e dos dados ligados a ela (liderança geral, com pedido feito).
+  // ── Células ──
+  // Participantes e pedidos das células de quem chama (o servidor filtra pelas que a pessoa lidera).
+  async function cellPeople() {
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.rpc('nx_cell_people');
+      if (error) throw error;
+      return (data || []).map((r) => ({ ...r.data, id: r.id }));
+    }
+    const users = getAll('next_users');
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return [
+      ...users.filter((u) => u.cellId).map((u) => ({ kind: 'member', id: u.id, cellId: u.cellId, name: u.name, phone: u.phone })),
+      ...getAll('next_cell_interests').filter((i) => ['pending', 'contacted'].includes(i.status) && byId.get(i.userId)?.cellId !== i.cellId)
+        .map((i) => ({ kind: 'request', id: i.id, cellId: i.cellId, userId: i.userId, status: i.status,
+          name: byId.get(i.userId)?.name || i.userName, phone: byId.get(i.userId)?.phone, city: i.userCity })),
+    ];
+  }
+
+  // Aceita o pedido e liga o jovem à célula (no servidor, só o líder dela ou a liderança geral).
+  async function acceptCellRequest(requestId, cell) {
+    if (supabaseClient) {
+      const { error } = await supabaseClient.rpc('nx_cell_accept', { p_request: requestId });
+      if (error) throw error;
+      await Promise.all([pullTable('next_users'), pullTable('next_cell_interests')]);
+      return;
+    }
+    const request = getOne('next_cell_interests', requestId);
+    await save('next_cell_interests', { id: requestId, status: 'confirmed' });
+    await save('next_users', { id: request.userId, cellId: cell.id, cellName: cell.name, hasCell: true });
+  }
+
   // ── Dashboard de jovens ──
   // Lista dos jovens com os dados do painel (no servidor, só para a liderança).
   async function youthOverview() {
@@ -650,6 +683,8 @@ const NextDB = (() => {
         items = items.map((sc) => ({ ...sc, assignments: (sc.assignments || []).filter((a) => a.userId !== userId) }));
       } else if (table === 'next_coordinations') {
         items = items.map((c) => ({ ...c, coordinatorIds: (c.coordinatorIds || []).filter((id) => id !== userId) }));
+      } else if (table === 'next_cells') {
+        items = items.map((c) => ({ ...c, leaders: (c.leaders || []).filter((l) => l.id !== userId) }));
       } else {
         items = items.filter((item) => !mine(item));
       }
@@ -691,7 +726,7 @@ const NextDB = (() => {
   }
 
   return { getAll, getOne, save, hasPendingWrites, writesSettled, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount,
-    youthOverview, uploadCertificate, certificateUrl, removeCertificate };
+    cellPeople, acceptCellRequest, youthOverview, uploadCertificate, certificateUrl, removeCertificate };
 })();
 
 // ---------------------------------------------------------------------------

@@ -30,7 +30,18 @@
         showCellPopup(user);
       }
 
-      function showCellPopup(user) {
+      async function showCellPopup(user) {
+        // Líderes e férias atualizados; sem resposta em 3s, segue com o que já tem.
+        await Promise.race([
+          Promise.all(['next_cells', 'next_users'].map(t => supabaseClient && NextDB.pullTable(t))).catch(() => {}),
+          new Promise(done => setTimeout(done, 3000)),
+        ]);
+        const esc = text => { const el = document.createElement('i'); el.textContent = text; return el.innerHTML; };
+        const today = new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD
+        const vacationNote = cell => {
+          const v = NextCells.vacation(cell);
+          return v && v.to >= today ? `<div class="cell-meta">🏖️ Férias de ${v.from.split('-').reverse().join('/')} a ${v.to.split('-').reverse().join('/')}</div>` : '';
+        };
         const city = user.city || '';
         const filtered = CELLS.filter(c => c.city === city);
         const list = filtered.length > 0 ? filtered : CELLS;
@@ -47,8 +58,9 @@
             </div>
             <div class="cell-meta">📅 ${cell.day} às ${cell.time} &nbsp;|&nbsp; 📍 ${cell.location}</div>
             ${cell.phones?.length ? `<div class="cell-meta">📞 ${cell.phones.join(' · ')}</div>` : ''}
+            ${vacationNote(cell)}
             <div class="cell-leaders">
-              ${cell.leaders.map(l => `<span class="leader-chip">👤 ${l}</span>`).join('')}
+              ${NextCells.leaders(cell).map(l => `<span class="leader-chip">👤 ${esc(l.name)}</span>`).join('')}
             </div>
             <button class="cell-join-btn" type="button" data-cell="${cell.id}">
               Participar 🙌

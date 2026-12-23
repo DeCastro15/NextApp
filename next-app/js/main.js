@@ -63,7 +63,7 @@ async function boot() {
 
   const renders = [renderNotices,
     renderGroupList, renderGroupChat, renderChecklist,
-    renderFeed, renderHeroNext, renderDailyVerse, renderBirthdays, renderCallReminder,
+    renderFeed, renderHeroNext, renderDailyVerse, renderBirthdays, renderCallReminder, renderCellsBrief,
     renderCalendar, renderContent, renderShop,
     renderMyPrayers, cleanOldBRPosts, renderBibleRats,
     renderCultStatus, renderChatContacts, renderYoungChat,
@@ -89,11 +89,12 @@ async function boot() {
   const redraw = {
     next_posts: [renderFeed], next_events: [renderCalendar, renderHeroNext], next_products: [renderShop],
     next_playlists: [renderContent], next_planos: [renderContent],
-    next_settings: [renderCultStatus, renderCalendar, renderCellWeekPanel],
+    next_settings: [renderCultStatus],
     next_messages: [renderYoungChat, renderLeaderInbox], next_group_messages: [renderGroupChat],
     next_week_group_messages: [renderWeekGroupChat], next_prayers: [renderMyPrayers, renderPrayerAdminList],
     next_biblerats_posts: [renderBibleRats], next_checklist: [renderChecklist],
-    next_cell_interests: [renderCalendar, renderCellPendingList], next_journey_requests: [renderJourney, renderJourneyApprovalList],
+    next_cell_interests: [refreshCells], next_journey_requests: [renderJourney, renderJourneyApprovalList],
+    next_cells: [setupPermissions, refreshCells], next_cell_weeks: [refreshCells],
     next_scales: [renderMyScales], next_applications: [renderApplicationsList],
     next_users: [renderMyAvailability, renderAdminLists, renderServoFichas], next_servo_files: [renderServoFichas],
     next_servo_blocks: [renderServoFichas], next_occurrences: [renderServoFichas], next_attendance: [renderMyAttendance],
@@ -111,7 +112,9 @@ async function boot() {
       next_group_messages: () => renderGroupChat(),
       next_week_group_messages: () => renderWeekGroupChat(),
       next_prayers: () => { renderMyPrayers(); updatePrayerBadge(); if (canManage()) renderPrayerAdminList(); },
-      next_settings: () => { renderCultStatus(); renderCalendar(); renderHeroNext(); },
+      next_settings: () => renderCultStatus(),
+      next_cells: () => { setupPermissions(); refreshCells(); },
+      next_cell_weeks: () => refreshCells(),
       next_posts: () => renderFeed(),
       next_events: () => { renderCalendar(); renderHeroNext(); },
     };
@@ -142,7 +145,7 @@ async function boot() {
     updatePrayerBadge();
     if (active.id === 'oracao') renderMyPrayers();
     if (active.id === 'gestao') renderPrayerAdminList();
-    if (active.id === 'home') { renderFeed(); renderHeroNext(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); renderCallReminder(); }
+    if (active.id === 'home') { renderFeed(); renderHeroNext(); renderCultStatus(); renderDailyVerse(); renderBirthdays(); renderCallReminder(); renderCellsBrief(); }
     if (active.id === 'agenda') renderCalendar();
   }, 15000);
 }
