@@ -457,9 +457,11 @@ function resetContentForm(clearMessage = true) {
   updateContentFormFields();
 }
 
-function saveContentItem(event) {
+async function saveContentItem(event) {
   event.preventDefault();
   if (!canManage()) return;
+  const form = event.currentTarget;
+  let record;
 
   const type = document.querySelector("#contentType").value;
   const originalType = document.querySelector("#contentOriginalType").value;
@@ -492,8 +494,7 @@ function saveContentItem(event) {
 
     const tracks = Number(document.querySelector("#contentTracks").value) || 0;
     const duration = cleanContentText(document.querySelector("#contentDuration").value, 40);
-    markOriginalAsDeleted();
-    saveItem(CONTENT_COLLECTIONS.playlists, {
+    record = {
       ...existing,
       id: itemId,
       title,
@@ -510,7 +511,7 @@ function saveContentItem(event) {
       createdAt: existing?.createdAt || Date.now(),
       updatedAt: Date.now(),
       deleted: false,
-    });
+    };
   } else {
     const verses = parsePlanVerses(document.querySelector("#contentVerses").value);
     const tag = cleanContentText(document.querySelector("#contentPlanTag").value, 60) || "Plano";
@@ -519,8 +520,7 @@ function saveContentItem(event) {
       return;
     }
 
-    markOriginalAsDeleted();
-    saveItem(CONTENT_COLLECTIONS.planos, {
+    record = {
       ...existing,
       id: itemId,
       title,
@@ -535,9 +535,11 @@ function saveContentItem(event) {
       createdAt: existing?.createdAt || Date.now(),
       updatedAt: Date.now(),
       deleted: false,
-    });
+    };
   }
 
+  if (!(await submitWrite(form, message, () => saveItem(contentCollectionForType(type), record)))) return;
+  markOriginalAsDeleted();
   renderContent();
   resetContentForm(false);
   const verb = id ? "atualizado" : "cadastrado";
@@ -622,8 +624,10 @@ function renderShop() {
     adminPanel.classList.toggle("hidden", !isManager);
   }
 
-  document.querySelector("#shopGrid").innerHTML = getProducts()
-    .map(
+  const products = getProducts();
+  document.querySelector("#shopGrid").innerHTML = !products.length
+    ? '<p class="safety-note">Nenhum produto na loja por enquanto.</p>'
+    : products.map(
       (product) => {
         const styleArt = product.image 
           ? `background-image: url('${product.image}'); background-size: cover; background-position: center;` 

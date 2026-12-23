@@ -6,7 +6,16 @@ const dbApi = typeof NextDB !== "undefined" ? NextDB : null;
 const currentUser = authApi?.currentUser();
 
 // ── Toast ──────────────────────────────────────────
+// Mensagem de "deu certo" só aparece depois que o servidor confirma as gravações em andamento.
 function toast(msg, type = 'info', duration = 3200) {
+  if ((type === 'success' || type === 'info') && dbApi?.hasPendingWrites?.()) {
+    dbApi.writesSettled().then(ok => { if (ok) showToast(msg, type, duration); });
+    return;
+  }
+  showToast(msg, type, duration);
+}
+
+function showToast(msg, type, duration) {
   const container = document.getElementById('toastContainer');
   if (!container) { console.log('[toast]', msg); return; }
 
@@ -22,6 +31,25 @@ function toast(msg, type = 'info', duration = 3200) {
 
   const timer = setTimeout(remove, duration);
   el.addEventListener('click', () => { clearTimeout(timer); remove(); });
+}
+
+const SAVE_FAILED = 'Não foi salvo. O que você preencheu continua aqui: tente de novo.';
+
+// Envia um formulário: trava o botão, espera o servidor e devolve true só se gravou.
+async function submitWrite(form, message, write) {
+  const btn = form?.querySelector('[type=submit], button:not([type])');
+  if (btn) btn.disabled = true;
+  if (message) message.textContent = 'Salvando...';
+  let saved = null;
+  try { saved = await write(); } catch (e) { console.error('[gravação]', e); }
+  if (btn) btn.disabled = false;
+  if (!saved && message) message.textContent = SAVE_FAILED;
+  return Boolean(saved);
+}
+
+// Mensagem que não chegou ao servidor volta para o campo (se a pessoa não começou outra).
+function keepTextOnFailure(sending, input, text) {
+  Promise.resolve(sending).then(saved => { if (saved === null && input && !input.value) input.value = text; });
 }
 
 
@@ -139,7 +167,7 @@ function initOfflineDetector() {
   function update() {
     banner.classList.toggle('visible', !navigator.onLine);
     if (!navigator.onLine) {
-      toast('Conexão perdida. Operando em modo offline.', 'warn', 5000);
+      toast('Sem conexão. O que você enviar agora não será salvo.', 'warn', 5000);
     } else {
       toast('Conexão restaurada! ✓', 'success', 2500);
     }
@@ -200,13 +228,6 @@ const functionsMap = {
   Integracao: ["Integração"],
   Intercessao: ["Intercessor(a) 1", "Intercessor(a) 2", "Intercessor(a) 3", "Intercessor(a) 4", "Intercessor(a) 5", "Intercessor(a) 6", "Intercessor(a) 7", "Intercessor(a) 8", "Intercessor(a) 9", "Intercessor(a) 10", "Coordenação"],
 };
-
-const defaultPosts = [
-  { id: "p1", tag: "Hoje", title: "Culto Next às 19h", text: "Chegue um pouco antes para sentar com a galera.", time: "2h" },
-  { id: "p2", tag: "Aviso", title: "Traga sua Biblia", text: "A palavra de hoje vai ter leitura em grupo.", time: "5h" },
-  { id: "p3", tag: "Evento", title: "Noite do amigo", text: "Convide alguem para o proximo sabado.", time: "1d" },
-  { id: "p4", tag: "Servir", title: "Inscricoes para apoio", text: "Fale com um lider se quiser ajudar na recepcao.", time: "2d" },
-];
 
 
 const playlists = [
@@ -340,12 +361,6 @@ const planos = [
     ],
     progress: 0
   },
-];
-
-const defaultProducts = [
-  { id: "prod1", title: "Camiseta Next", text: "Azul oficial com logo frontal.", price: "R$ 49,90", available: true },
-  { id: "prod2", title: "Moletom Next", text: "Pre-venda para os jovens.", price: "R$ 119,90", available: true },
-  { id: "prod3", title: "Pulseira Next", text: "Modelo simples para usar no culto.", price: "R$ 9,90", available: true },
 ];
 
 const pageTitle = document.querySelector("#pageTitle");
@@ -524,17 +539,17 @@ function getUsers() {
 }
 
 function getPosts() {
-  // Mais recentes primeiro (os de exemplo, sem data, ficam por último).
-  return getAll("next_posts", defaultPosts).slice()
+  return getAll("next_posts", []).slice()
     .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)).slice(0, 4);
 }
 
+// Agenda da pessoa: eventos publicados + os encontros da célula dela (celulas.js).
 function getEvents() {
-  return getAll("next_events", []).filter((event) => audienceAllowed(event.audience));
+  return [...getAll("next_events", []).filter((event) => !event.isCellEvent && audienceAllowed(event.audience)), ...myCellEvents()];
 }
 
 function getProducts() {
-  return getAll("next_products", defaultProducts).filter((product) => product.available !== false);
+  return getAll("next_products", []).filter((product) => product.available !== false);
 }
 
 const CONTENT_COLLECTIONS = {
@@ -676,16 +691,6 @@ function audienceAllowed(audience) {
   return ["geral", "jovens"].includes(value);
 }
 
-function currentMonthName() {
-  return new Date().toLocaleDateString("pt-BR", { month: "long" });
-}
-
-function weekDayForDate(day) {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), Number(day)).toLocaleDateString("pt-BR", {
-    weekday: "long",
-  });
-}
 
 function formatTimeAgo(timestamp) {
   if (!timestamp) return "agora";
@@ -922,8 +927,16 @@ function maybeShowWelcome() {
 function renderFeed() {
   const addBtn = document.getElementById('addNoticeBtn');
   if (addBtn) addBtn.hidden = !canPostNotice();
-  document.querySelector("#feedList").innerHTML = getPosts()
-    .map(
+  const posts = getPosts();
+  const recent = posts.filter(p => Number(p.createdAt) > Date.now() - 7 * 86400000).length;
+  const badge = document.getElementById('feedNewBadge');
+  if (badge) {
+    badge.hidden = !recent;
+    badge.textContent = recent === 1 ? '1 novo' : `${recent} novos`;
+  }
+  document.querySelector("#feedList").innerHTML = !posts.length
+    ? '<article class="feed-card feed-empty"><p>Nenhum aviso por enquanto. Quando a liderança publicar, aparece aqui.</p></article>'
+    : posts.map(
       (item) => `
         <article class="feed-card">
           <span class="feed-tag">${escapeHtml(item.tag || "Aviso")}</span>
@@ -1101,24 +1114,49 @@ function renderAgendaFilterOptions() {
   filterEl.value = currentAgendaFilter;
 }
 
-function renderCalendar() {
-  const now = new Date();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  let events = getEvents().sort((a, b) => Number(a.date) - Number(b.date));
-  if (currentAgendaFilter !== 'todos') {
-    events = events.filter(event => (event.audience || 'geral') === currentAgendaFilter);
-  }
-  const eventDays = new Set(events.map((event) => String(event.date)));
-  const activeDay = events[0]?.date || String(now.getDate());
+// Mês aberto na Agenda (0 = atual) e evento selecionado, mantidos quando a tela se redesenha.
+const agendaState = { offset: 0, selectedId: null };
 
-  document.querySelector("#agendaMonthLabel").textContent = currentMonthName();
-  document.querySelector("#calendarStrip").innerHTML = Array.from({ length: daysInMonth }, (_, index) => {
+function agendaMonthStart() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + agendaState.offset, 1);
+}
+
+// Abre a Agenda no mês da data indicada.
+function showAgendaMonth(date) {
+  const now = new Date();
+  agendaState.offset = (date.getFullYear() - now.getFullYear()) * 12 + date.getMonth() - now.getMonth();
+  renderCalendar();
+}
+
+function eventWeekDay(item) {
+  return item.weekDay || new Date(parseEventDate(item)).toLocaleDateString('pt-BR', { weekday: 'long' });
+}
+
+function renderCalendar() {
+  const month = agendaMonthStart();
+  const monthEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  const today = new Date().setHours(0, 0, 0, 0);
+  const events = getEvents()
+    .filter(ev => currentAgendaFilter === 'todos' || (ev.audience || 'geral') === currentAgendaFilter)
+    .filter(ev => { const at = parseEventDate(ev); return at >= month.getTime() && at < monthEnd.getTime(); })
+    .sort((a, b) => eventStartMs(a) - eventStartMs(b));
+  const eventDays = new Set(events.map((event) => String(event.date)));
+
+  // Mantém o evento que a pessoa abriu; senão, o próximo a acontecer.
+  let activeIndex = events.findIndex(ev => ev.id === agendaState.selectedId);
+  if (activeIndex < 0) activeIndex = events.findIndex(ev => parseEventDate(ev) >= today);
+  if (activeIndex < 0) activeIndex = events.length ? 0 : -1;
+  const activeDay = events[activeIndex]?.date || (agendaState.offset === 0 ? String(new Date().getDate()) : '');
+
+  document.querySelector("#agendaMonthLabel").textContent = month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  document.querySelector("#calendarStrip").innerHTML = Array.from({ length: new Date(monthEnd - 1).getDate() }, (_, index) => {
     const day = String(index + 1);
-    const weekday = new Date(now.getFullYear(), now.getMonth(), index + 1).toLocaleDateString("pt-BR", {
+    const weekday = new Date(month.getFullYear(), month.getMonth(), index + 1).toLocaleDateString("pt-BR", {
       weekday: "short",
     });
     return `
-      <button class="day-chip ${day === activeDay ? "active" : ""}" type="button" data-day="${day}">
+      <button class="day-chip ${day === String(activeDay) ? "active" : ""}" type="button" data-day="${day}">
         <span>${weekday}</span>
         ${day}
         ${eventDays.has(day) ? '<span class="event-dot"></span>' : ""}
@@ -1130,21 +1168,21 @@ function renderCalendar() {
     ? events
         .map(
           (item, index) => `
-            <button class="agenda-card ${index === 0 ? "active" : ""}" type="button" data-agenda-index="${index}" data-day="${item.date}">
-              <div class="agenda-date">${item.date}</div>
+            <button class="agenda-card ${index === activeIndex ? "active" : ""}" type="button" data-agenda-index="${index}" data-day="${escapeHtml(item.date)}">
+              <div class="agenda-date">${escapeHtml(item.date)}</div>
               <div>
                 <h3>${escapeHtml(item.title)}</h3>
-                <p>${item.weekDay || weekDayForDate(item.date)} as ${escapeHtml(item.time || "--")} · ${escapeHtml(item.text || item.detail || "")}</p>
+                <p>${escapeHtml(eventWeekDay(item))} às ${escapeHtml(item.time || "--")} · ${escapeHtml(item.text || item.detail || "")}</p>
               </div>
               <span class="agenda-audience">${formatAudience(item.audience)}</span>
             </button>
           `,
         )
         .join("")
-    : `<article class="agenda-detail"><h3>Nenhum evento para seu perfil</h3><p>Quando a liderança adicionar algo, aparece aqui.</p></article>`;
+    : `<article class="agenda-detail"><h3>Nenhum evento neste mês</h3><p>Quando a liderança adicionar algo, aparece aqui.</p></article>`;
 
   _lastFilteredEvents = events;
-  renderAgendaDetail(events.length ? 0 : -1);
+  renderAgendaDetail(activeIndex);
 }
 
 // ── Início: próximos encontros ──
@@ -1171,7 +1209,6 @@ function heroHighlights(now = new Date()) {
   const LIVE_MS = 2 * 3600000;
   const horizon = now.getTime() + 14 * 86400000;
   const items = getEvents()
-    .filter(ev => !ev.isCellEvent || ev.participantId === currentUser.id)
     .map(ev => ({ ev, start: eventStartMs(ev) }))
     .filter(x => x.start && x.start + LIVE_MS > now.getTime());
 
@@ -1262,7 +1299,8 @@ let _lastFilteredEvents = [];
 function renderAgendaDetail(index) {
   const detail = document.querySelector("#agendaDetail");
   const item = _lastFilteredEvents[index];
-  
+  if (item) agendaState.selectedId = item.id;
+
   if (!item) {
     detail.innerHTML = `
       <p class="eyebrow">Detalhes</p>
@@ -1272,26 +1310,17 @@ function renderAgendaDetail(index) {
     return;
   }
 
-  // Verifica se é evento de célula para exibir ações específicas
-  const isCellEvent = Boolean(item.isCellEvent || item.cellId);
-  const userAlreadyJoined = isCellEvent && item.participantId === currentUser.id;
-  const cells = window.NEXT_CELLS || [];
-  const cellData = isCellEvent ? cells.find(c => c.id === item.cellId) : null;
-
-  // Botão de célula: "Participar" (para quem ainda não está) ou "Entrar em contato"
+  // Encontro de célula: situação do pedido e contato da liderança
+  const isCellEvent = Boolean(item.isCellEvent);
+  const cellData = isCellEvent ? (window.NEXT_CELLS || []).find(c => c.id === item.cellId) : null;
   let cellActionHtml = '';
-  if (isCellEvent && !userAlreadyJoined && ['jovem', 'responsavel'].includes(currentUser.role)) {
-    cellActionHtml = `
-      <button class="ghost-button" id="joinCellBtn" data-cell-id="${item.cellId}" type="button"
-        style="margin-top:14px;background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 4px 12px rgba(47,115,248,0.25);">
-        Participar 🙌
-      </button>
-    `;
-  } else if (isCellEvent) {
+  if (isCellEvent) {
     const leaders = cellData ? cellData.leaders.join(', ') : 'a liderança';
+    const status = item.pendingCell ? 'Pedido enviado · aguardando a liderança confirmar'
+      : item.childName ? `${item.childName} está nesta célula` : 'Você está nesta célula';
     cellActionHtml = `
       <div style="margin-top:14px;padding:12px 14px;background:rgba(47,115,248,0.07);border:1px solid rgba(47,115,248,0.2);border-radius:10px;">
-        <p class="eyebrow" style="color:var(--blue);margin-bottom:4px;">Você está nesta célula</p>
+        <p class="eyebrow" style="color:var(--blue);margin-bottom:4px;">${escapeHtml(status)}</p>
         <p style="font-size:0.88rem;color:var(--muted);">Líderes: ${escapeHtml(leaders)}</p>
         ${cellData?.phones?.length ? `<p style="font-size:0.88rem;color:var(--muted);">Telefone: ${escapeHtml(cellData.phones.join(' · '))}</p>` : ''}
         <button class="ghost-button" id="contactCellLeaderBtn" type="button"
@@ -1307,7 +1336,7 @@ function renderAgendaDetail(index) {
     <h3>${escapeHtml(item.title)}</h3>
     <p>${escapeHtml(item.detail || item.text)}</p>
     <div class="agenda-detail-meta">
-      <span class="small-badge">${item.weekDay || weekDayForDate(item.date)}, dia ${item.date}</span>
+      <span class="small-badge">${escapeHtml(eventWeekDay(item))}, ${new Date(parseEventDate(item)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</span>
       <span class="small-badge">${escapeHtml(item.time || "--")}</span>
       <span class="small-badge">${escapeHtml(item.location || "AD Fonte de Vida")}</span>
       <span class="small-badge">${formatAudience(item.audience)}</span>
@@ -1319,15 +1348,6 @@ function renderAgendaDetail(index) {
       </button>
     ` : ""}
   `;
-
-  // Handler: Participar (jovem clica no detalhe do evento de célula)
-  const joinCellBtn = detail.querySelector('#joinCellBtn');
-  if (joinCellBtn) {
-    joinCellBtn.addEventListener('click', () => {
-      const cellId = joinCellBtn.dataset.cellId;
-      addCellEventsForUser(cellId, currentUser.id);
-    });
-  }
 
   // Handler: Entrar em contato com líder
   const contactBtn = detail.querySelector('#contactCellLeaderBtn');

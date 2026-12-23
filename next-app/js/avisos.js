@@ -87,10 +87,11 @@ function openNoticeModal() {
     btn.disabled = true;
     message.textContent = 'Publicando...';
     try {
-      await saveItem('next_posts', {
+      const saved = await saveItem('next_posts', {
         id: `p_${Date.now()}`, tag, title, text,
         senderId: currentUser.id, senderName: currentUser.name, createdAt: Date.now(),
       });
+      if (!saved) throw new Error('O aviso não foi publicado. Confira a internet e tente de novo.');
       close();
       renderFeed();
       toast('Aviso publicado no feed. 📣', 'success');
@@ -106,8 +107,9 @@ function deleteNotice(id) {
   const post = getAll('next_posts', []).find(p => p.id === id);
   if (!post || !canDeleteNotice(post)) return;
   showConfirm(`Apagar o aviso "${post.title}"?`, async () => {
-    await dbApi.remove('next_posts', id);
+    const removed = await dbApi.remove('next_posts', id);
     renderFeed();
+    if (!removed) return;
     toast('Aviso apagado.', 'info');
   });
 }

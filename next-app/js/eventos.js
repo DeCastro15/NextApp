@@ -35,8 +35,10 @@ function bindEvents() {
   document.querySelector("#groupChatForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.querySelector("#groupChatInput");
-    saveGroupMessage(input.value.trim());
+    const text = input.value.trim();
+    const sending = saveGroupMessage(text);
     input.value = "";
+    keepTextOnFailure(sending, input, text);
     renderGroupChat();
     scrollChatToBottom(document.querySelector("#groupChatWindow"), true);
   });
@@ -96,7 +98,7 @@ function bindEvents() {
   });
 
   // 1. Envio da Inscrição pelo Jovem
-  document.querySelector("#applicationForm")?.addEventListener("submit", (e) => {
+  document.querySelector("#applicationForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     
     const targetTeam=elNext('appDept').value;
@@ -104,7 +106,9 @@ function bindEvents() {
       getAll('next_applications',[]).some(a=>a.userId===currentUser.id&&a.dept===targetTeam&&a.status==='pending')){
        elNext('appMessage').textContent='Confira se você já tem vínculo ou inscrição pendente nessa equipe.';return;
     }
-    saveItem("next_applications", {
+    const form = e.currentTarget;
+    const message = document.querySelector("#appMessage");
+    const saved = await submitWrite(form, message, () => saveItem("next_applications", {
       id: `app_${Date.now()}`,
       userId: currentUser.id,
       userName: currentUser.name,
@@ -115,10 +119,11 @@ function bindEvents() {
       hasFundamentals: switchFund.getAttribute("aria-checked") === "true" ? "Sim" : "Não",
       status: "pending", // Status inicial para cair na caixa da liderança
       createdAt: Date.now()
-    });
+    }));
+    if (!saved) return;
 
-    document.querySelector("#appMessage").textContent = "Sua inscrição foi enviada com sucesso para a liderança!";
-    e.target.reset();
+    message.textContent = "Sua inscrição foi enviada com sucesso para a liderança!";
+    form.reset();
     switchBap.setAttribute("aria-checked", "false");
     switchFund.setAttribute("aria-checked", "false");
     qGroup2.style.display = "none";
@@ -230,6 +235,13 @@ function bindEvents() {
     });
   }
 
+  [["#agendaPrevMonth", -1], ["#agendaNextMonth", 1]].forEach(([id, step]) => {
+    document.querySelector(id)?.addEventListener("click", () => {
+      const month = agendaMonthStart();
+      showAgendaMonth(new Date(month.getFullYear(), month.getMonth() + step, 1));
+    });
+  });
+
   const agendaFilter = document.querySelector("#agendaFilter");
   if (agendaFilter) {
     agendaFilter.addEventListener("change", (event) => {
@@ -282,8 +294,9 @@ function bindEvents() {
     const input = document.querySelector("#chatInput");
     const text = input.value.trim();
     if (!text) return;
-    saveYoungMessage(text);
+    const sending = saveYoungMessage(text);
     input.value = "";
+    keepTextOnFailure(sending, input, text);
     renderYoungChat();
     scrollChatToBottom(document.querySelector("#chatWindow"), true);
   });
@@ -304,8 +317,9 @@ function bindEvents() {
     const input = document.querySelector("#leaderReplyInput");
     const text = input.value.trim();
     if (!text) return;
-    saveLeaderReply(text);
+    const sending = saveLeaderReply(text);
     input.value = "";
+    keepTextOnFailure(sending, input, text);
     renderLeaderInbox();
     scrollChatToBottom(document.querySelector("#leaderChatWindow"), true);
   });
@@ -355,7 +369,7 @@ function bindEvents() {
   const shopImageHint = document.querySelector("#shopProductImageHint");
 
   if (shopForm) {
-    shopForm.addEventListener("submit", (event) => {
+    shopForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!canManageShop()) return;
       const id = document.querySelector("#shopProductId").value;
@@ -372,7 +386,8 @@ function bindEvents() {
         }
       }
 
-      saveItem("next_products", {
+      const message = document.querySelector("#shopAdminMessage");
+      const saved = await submitWrite(shopForm, message, () => saveItem("next_products", {
         id: id || `prod_${Date.now()}`,
         title,
         price,
@@ -380,9 +395,10 @@ function bindEvents() {
         image: finalImage,
         text,
         available: true
-      });
-      
-      document.querySelector("#shopAdminMessage").textContent = id ? "Produto atualizado com sucesso!" : "Produto cadastrado com sucesso!";
+      }));
+      if (!saved) return;
+
+      message.textContent = id ? "Produto atualizado com sucesso!" : "Produto cadastrado com sucesso!";
 
       shopForm.reset();
       shopProductImageData = "";

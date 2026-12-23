@@ -162,11 +162,11 @@
           const city    = document.getElementById('mProfCity').value;
           const hasCell = mCellChoice === 'yes';
 
-          NextAuth.updateSession({ age, phone, city, hasCell, ...family });
-
-          if (mPendingUser) {
-            await NextDB.save('next_users', { ...mPendingUser, age, phone, city, hasCell, ...family });
+          if (mPendingUser && !(await NextDB.save('next_users', { ...mPendingUser, age, phone, city, hasCell, ...family }))) {
+            document.getElementById('mProfMessage').textContent = 'Não foi possível salvar seus dados. Confira a internet e tente de novo.';
+            return;
           }
+          NextAuth.updateSession({ age, phone, city, hasCell, ...family });
 
           const freshUser = NextAuth.currentUser();
           if (!hasCell) {

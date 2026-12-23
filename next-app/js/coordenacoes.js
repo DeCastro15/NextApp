@@ -313,7 +313,7 @@ function openCoordinationEditor(coordId) {
     });
   });
 
-  $('#coordForm').addEventListener('submit', (e) => {
+  $('#coordForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#coordMessage');
     msg.style.color = '#b91c1c';
@@ -338,13 +338,14 @@ function openCoordinationEditor(coordId) {
       while (all.some(x => x.id === id)) id = `coord_${slug(name) || 'nova'}_${n++}`;
     }
 
-    saveItem(COORDINATIONS_COLLECTION, {
+    const saved = await saveItem(COORDINATIONS_COLLECTION, {
       ...(existing || {}),
       id, name, coordinatorIds, functions,
       order: existing ? existing.order : all.length,
       updatedAt: Date.now(),
       updatedBy: currentUser.name,
     });
+    if (!saved) { msg.textContent = SAVE_FAILED; return; }
 
     toast(existing ? 'Coordenação atualizada! ✓' : 'Coordenação criada! ✓', 'success');
     setupPermissions();

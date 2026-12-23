@@ -151,7 +151,7 @@ function renderYouthDashboard() {
 
   el.innerHTML = `
     ${youthState.error ? `<p class="safety-note youth-error" role="alert">${escapeHtml(youthState.error)}</p>` : ''}
-    <form class="youth-filters" data-youth-filters role="search" onsubmit="return false">
+    <form class="youth-filters" data-youth-filters role="search">
       <label class="ficha-field youth-search">Pesquisar
         <input type="search" name="q" value="${escapeHtml(youthState.q)}" placeholder="Nome do jovem" autocomplete="off" />
       </label>
@@ -480,7 +480,11 @@ async function saveYouthCare(userId, patch, file, msg, btn) {
       patch.certificatePath = await dbApi.uploadCertificate(userId, file);
       patch.certificateName = file.name.slice(0, 120);
     }
-    await saveItem(YOUTH_CARE, { id: userId, ...patch, updatedAt: Date.now(), updatedBy: currentUser.name });
+    const saved = await saveItem(YOUTH_CARE, { id: userId, ...patch, updatedAt: Date.now(), updatedBy: currentUser.name });
+    if (!saved) {
+      if (file) dbApi.removeCertificate(patch.certificatePath);   // não deixa o arquivo solto
+      throw new Error(SAVE_FAILED);
+    }
     if (file && before.certificatePath && before.certificatePath !== patch.certificatePath) dbApi.removeCertificate(before.certificatePath);
     renderYouthDashboard();
     toast('Acompanhamento salvo.', 'success');
@@ -614,7 +618,8 @@ function openCultoCounts() {
     const count = Number(form.elements.count.value);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) { msg.textContent = 'Escolha a data de um culto que já aconteceu.'; return; }
     if (form.elements.count.value === '' || !Number.isInteger(count) || count < 0 || count > 2000) { msg.textContent = 'Digite um número inteiro de 0 a 2000.'; return; }
-    await saveItem(CULTO_COUNTS, { id: `cc_${date}`, count, by: currentUser.name, updatedAt: Date.now() });
+    const saved = await submitWrite(form, msg, () => saveItem(CULTO_COUNTS, { id: `cc_${date}`, count, by: currentUser.name, updatedAt: Date.now() }));
+    if (!saved) return;
     toast('Contagem salva.', 'success');
     close();
     renderYouthDashboard();

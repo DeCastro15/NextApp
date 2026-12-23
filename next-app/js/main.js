@@ -85,6 +85,23 @@ async function boot() {
   const approvalNotice = document.getElementById('approvalNotice');
   if (approvalNotice) approvalNotice.hidden = isApprovedAccount();
 
+  // Gravação recusada pelo servidor: o dado já foi desfeito; redesenha onde ele aparecia.
+  const redraw = {
+    next_posts: [renderFeed], next_events: [renderCalendar, renderHeroNext], next_products: [renderShop],
+    next_playlists: [renderContent], next_planos: [renderContent],
+    next_settings: [renderCultStatus, renderCalendar, renderCellWeekPanel],
+    next_messages: [renderYoungChat, renderLeaderInbox], next_group_messages: [renderGroupChat],
+    next_week_group_messages: [renderWeekGroupChat], next_prayers: [renderMyPrayers, renderPrayerAdminList],
+    next_biblerats_posts: [renderBibleRats], next_checklist: [renderChecklist],
+    next_cell_interests: [renderCalendar, renderCellPendingList], next_journey_requests: [renderJourney, renderJourneyApprovalList],
+    next_scales: [renderMyScales], next_applications: [renderApplicationsList],
+    next_users: [renderMyAvailability, renderAdminLists, renderServoFichas], next_servo_files: [renderServoFichas],
+    next_servo_blocks: [renderServoFichas], next_occurrences: [renderServoFichas], next_attendance: [renderMyAttendance],
+  };
+  window.addEventListener('next:save-failed', e => (redraw[e.detail.collection] || []).forEach(fn => {
+    try { fn(); } catch (err) { console.error('[redesenho]', fn.name, err); }
+  }));
+
   // Tempo real (Supabase): baixa a tabela que mudou e redesenha a tela aberta.
   // As regras do servidor filtram o que cada pessoa recebe.
   if (supabaseClient) {
@@ -94,7 +111,7 @@ async function boot() {
       next_group_messages: () => renderGroupChat(),
       next_week_group_messages: () => renderWeekGroupChat(),
       next_prayers: () => { renderMyPrayers(); updatePrayerBadge(); if (canManage()) renderPrayerAdminList(); },
-      next_settings: () => { renderCultStatus(); renderCalendar(); },
+      next_settings: () => { renderCultStatus(); renderCalendar(); renderHeroNext(); },
       next_posts: () => renderFeed(),
       next_events: () => { renderCalendar(); renderHeroNext(); },
     };

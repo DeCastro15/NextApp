@@ -69,77 +69,17 @@
         };
       }
 
-      function getIsoWeekKey(date) {
-        const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-        const day = d.getUTCDay() || 7;
-        d.setUTCDate(d.getUTCDate() + 4 - day);
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        const week = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
-        return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-      }
-
-      function getUnlockedCellDateFromIndex(cell) {
-        let confirmed;
-        try { confirmed = (JSON.parse(localStorage.getItem('next_cell_week_confirmed')) || {})[cell.id]; } catch { confirmed = null; }
-        const today = new Date();
-        today.setHours(0,0,0,0);
-        const monday = new Date(today);
-        const dow = monday.getDay() || 7;
-        monday.setDate(monday.getDate() - dow + 1);
-        if (!confirmed) {
-          // Primeira vez: ocorrência desta semana
-          const d = new Date(monday);
-          let tries = 0;
-          while (d.getDay() !== cell.weekdayNum && tries < 8) { d.setDate(d.getDate() + 1); tries++; }
-          return tries < 8 ? d : null;
-        }
-        // Semana permitida = confirmed + 1
-        const [yr, wk] = confirmed.split('-W').map(Number);
-        const jan4 = new Date(Date.UTC(yr, 0, 4));
-        const sw1 = new Date(jan4);
-        sw1.setUTCDate(jan4.getUTCDate() - (jan4.getUTCDay() || 7) + 1);
-        const nextMon = new Date(sw1);
-        nextMon.setUTCDate(sw1.getUTCDate() + wk * 7);
-        nextMon.setHours(0,0,0,0);
-        const thisWeek = getIsoWeekKey(today);
-        const allowed = getIsoWeekKey(nextMon);
-        if (allowed > thisWeek) return null;
-        const d = new Date(nextMon);
-        let tries = 0;
-        while (d.getDay() !== cell.weekdayNum && tries < 8) { d.setDate(d.getDate() + 1); tries++; }
-        return tries < 8 ? d : null;
-      }
-
-      function joinCell(cellId, userId) {
+      // Registra o pedido para a liderança; a Agenda mostra o encontro a partir dele.
+      let joining = false;
+      async function joinCell(cellId, userId) {
         const cell = CELLS.find(c => c.id === cellId);
-        if (!cell) return;
+        if (!cell || joining) return;
+        joining = true;
 
-        const date = getUnlockedCellDateFromIndex(cell);
-
-        if (date) {
-          const eventId = `cell_${cellId}_${userId}_${date.getTime()}`;
-          NextDB.save('next_events', {
-            id: eventId,
-            date: String(date.getDate()),
-            month: date.toLocaleDateString('pt-BR', { month: 'long' }),
-            weekDay: date.toLocaleDateString('pt-BR', { weekday: 'long' }),
-            time: cell.time,
-            title: `Célula — ${cell.name}`,
-            text: `Encontro de célula em ${cell.location}.`,
-            detail: `Célula ${cell.name} com ${cell.leaders.join(', ')} em ${cell.location}.`,
-            location: cell.location,
-            audience: 'jovens',
-            isCellEvent: true,
-            cellId: cell.id,
-            cellName: cell.name,
-            participantId: userId,
-            cellWeekKey: getIsoWeekKey(date),
-            status: 'pending_leader',
-          });
-        }
-
-        // Salva interesse na célula para a liderança ver (pendente de confirmação)
-        NextDB.save('next_cell_interests', {
+        const desc = document.getElementById('cellModalDesc');
+        desc.textContent = 'Enviando seu pedido...';
+        // Espera o servidor: sair da página antes disso cancelaria o envio.
+        const saved = await NextDB.save('next_cell_interests', {
           id: `ci_${Date.now()}`,
           userId,
           userName: NextAuth.currentUser()?.name || '',
@@ -149,6 +89,11 @@
           status: 'pending',
           createdAt: Date.now(),
         });
+        joining = false;
+        if (!saved) {
+          desc.textContent = 'Não foi possível enviar o pedido. Confira a internet e toque na célula de novo.';
+          return;
+        }
 
         // Atualiza sessão com a célula escolhida
         NextAuth.updateSession({ pendingCellId: cell.id, pendingCellName: cell.name });
@@ -309,11 +254,11 @@
         const city    = document.querySelector('#profCity').value;
         const hasCell = cellChoice === 'yes';
 
-        NextAuth.updateSession({ age, phone, city, hasCell, ...family });
-
-        if (pendingUser) {
-          await NextDB.save('next_users', { ...pendingUser, age, phone, city, hasCell, ...family });
+        if (pendingUser && !(await NextDB.save('next_users', { ...pendingUser, age, phone, city, hasCell, ...family }))) {
+          document.querySelector('#profMessage').textContent = 'Não foi possível salvar seus dados. Confira a internet e tente de novo.';
+          return;
         }
+        NextAuth.updateSession({ age, phone, city, hasCell, ...family });
 
         const freshUser = NextAuth.currentUser();
 

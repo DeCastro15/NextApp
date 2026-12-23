@@ -254,7 +254,7 @@
               <h2>Avisos dos líderes</h2>
             </div>
             <div class="feed-head-actions">
-              <span class="small-badge">4 novos</span>
+              <span class="small-badge" id="feedNewBadge" hidden></span>
               <button class="primary-button add-notice-btn" id="addNoticeBtn" type="button" hidden>+ Adicionar aviso</button>
             </div>
           </div>
@@ -278,7 +278,11 @@
         <section class="view" id="agenda" data-title="Agenda">
           <div class="section-head">
             <div>
-              <p class="eyebrow" id="agendaMonthLabel">Maio</p>
+              <div class="agenda-month">
+                <button type="button" id="agendaPrevMonth" aria-label="Mês anterior">‹</button>
+                <p class="eyebrow" id="agendaMonthLabel" aria-live="polite"></p>
+                <button type="button" id="agendaNextMonth" aria-label="Próximo mês">›</button>
+              </div>
               <h2>Cronograma Next</h2>
             </div>
             <select class="ghost-button" id="agendaFilter" style="cursor: pointer; outline: none;"></select>
@@ -1278,8 +1282,8 @@
               <h3>Evento na agenda</h3>
               <div class="field-grid">
                 <label>
-                  Dia
-                  <input type="number" id="eventDate" min="1" max="31" placeholder="23" />
+                  Data
+                  <input type="date" id="eventDate" required />
                 </label>
                 <label>
                   Horário

@@ -88,133 +88,58 @@ function getUnlockedCellDate(cellId, weekdayNum) {
   return nextOccurrenceFrom(weekdayNum, allowedMonday);
 }
 
-// Salva um único evento de célula para userId na data indicada.
-function saveCellEventForUser(cell, date, userId, userName, role) {
-  const eventId = `cell_${cell.id}_${userId}_${date.getTime()}`;
-  const weekKey = getIsoWeekKey(date);
-  dbApi?.save('next_events', {
-    id: eventId,
+// ── Encontros de célula na Agenda ──
+// Não são gravados: cada aparelho monta os da própria pessoa a partir da célula dela (ou do pedido
+// em andamento) e das semanas confirmadas pela liderança. Assim ninguém recebe os encontros dos outros.
+function cellOfPerson(person) {
+  if (person?.cellId) return { cellId: person.cellId, pending: false };
+  const request = getAll('next_cell_interests', [])
+    .filter(i => i.userId === person?.id && i.status !== 'cancelled')
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))[0];
+  return request ? { cellId: request.cellId, pending: request.status !== 'confirmed' } : null;
+}
+
+function cellEventFor(person, child = false) {
+  const membership = cellOfPerson(person);
+  const cell = membership && (window.NEXT_CELLS || []).find(c => c.id === membership.cellId);
+  const date = cell && getUnlockedCellDate(cell.id, cell.weekdayNum);
+  if (!date) return null;
+  return {
+    id: `cell_${cell.id}_${person.id}_${date.getTime()}`,
     date: String(date.getDate()),
     month: date.toLocaleDateString('pt-BR', { month: 'long' }),
+    year: date.getFullYear(),
     weekDay: date.toLocaleDateString('pt-BR', { weekday: 'long' }),
     time: cell.time,
-    title: `Célula — ${cell.name}`,
+    title: child ? `Célula de ${person.name} — ${cell.name}` : `Célula — ${cell.name}`,
     text: `Encontro de célula em ${cell.location}.`,
     detail: `Célula ${cell.name} com ${cell.leaders.join(', ')} em ${cell.location}.`,
     location: cell.location,
-    audience: role === 'responsavel' ? 'responsaveis' : 'jovens',
+    audience: currentUser.role === 'responsavel' ? 'responsaveis' : 'jovens',
     isCellEvent: true,
     cellId: cell.id,
-    cellName: cell.name,
-    participantId: userId,
-    cellWeekKey: weekKey,
-    status: 'pending_leader',
-  });
+    pendingCell: membership.pending,
+    childName: child ? person.name : '',
+  };
 }
 
-// Confirmação da célula da semana pelo líder:
-// grava a semana como confirmada e cria o evento da PRÓXIMA semana para todos os participantes.
+// Os da própria pessoa e, para o responsável confirmado, os dos filhos vinculados.
+function myCellEvents() {
+  const users = getUsers();
+  const me = users.find(u => u.id === currentUser.id) || currentUser;
+  const children = currentUser.role === 'responsavel'
+    ? users.filter(u => u.guardianId === currentUser.id && u.guardianState === 'confirmed') : [];
+  return [cellEventFor(me), ...children.map(u => cellEventFor(u, true))].filter(Boolean);
+}
+
+// Confirmação da célula da semana pelo líder: libera o encontro da semana seguinte na Agenda.
 function confirmCellWeek(cellId) {
-  const cells = window.NEXT_CELLS || [];
-  const cell = cells.find(c => c.id === cellId);
-  if (!cell) return;
-
-  const confirmations = getCellConfirmations();
-  const confirmedWeek = confirmations[cellId];
-  const today = new Date();
-  const thisWeekKey = getIsoWeekKey(today);
-
+  if (!(window.NEXT_CELLS || []).some(c => c.id === cellId)) return;
+  const confirmedWeek = getCellConfirmations()[cellId];
   // A semana a confirmar é a atual (ou a desbloqueada se ainda não confirmada)
-  const weekToConfirm = confirmedWeek ? shiftWeekKey(confirmedWeek, 1) : thisWeekKey;
-  setCellConfirmation(cellId, weekToConfirm);
-
-  // Calcula a data da ocorrência da PRÓXIMA semana
-  const nextWeekKey = shiftWeekKey(weekToConfirm, 1);
-  const [yr, wk] = nextWeekKey.split('-W').map(Number);
-  const jan4 = new Date(Date.UTC(yr, 0, 4));
-  const startOfWeek1 = new Date(jan4);
-  startOfWeek1.setUTCDate(jan4.getUTCDate() - (jan4.getUTCDay() || 7) + 1);
-  const nextMonday = new Date(startOfWeek1);
-  nextMonday.setUTCDate(startOfWeek1.getUTCDate() + (wk - 1) * 7);
-  nextMonday.setHours(0, 0, 0, 0);
-  const nextDate = nextOccurrenceFrom(cell.weekdayNum, nextMonday);
-  if (!nextDate) return;
-
-  // Cria o evento para cada participante da célula
-  const allEvents = dbApi?.getAll('next_events') || [];
-  const participantIds = [...new Set(
-    allEvents
-      .filter(e => e.isCellEvent && e.cellId === cellId)
-      .map(e => e.participantId)
-      .filter(Boolean)
-  )];
-
-  const allUsers = authApi?.getMockUsers?.() || [];
-  participantIds.forEach(pid => {
-    const u = allUsers.find(u => u.id === pid);
-    saveCellEventForUser(cell, nextDate, pid, u?.name || '', u?.role || 'jovem');
-  });
-
+  setCellConfirmation(cellId, confirmedWeek ? shiftWeekKey(confirmedWeek, 1) : getIsoWeekKey(new Date()));
   renderCalendar();
   renderCellWeekPanel();
-}
-
-// Adiciona eventos recorrentes de célula para um usuário (chamado do detalhe da agenda)
-function addCellEventsForUser(cellId, userId) {
-  const cells = window.NEXT_CELLS || [];
-  const cell = cells.find(c => c.id === cellId);
-  if (!cell) return;
-
-  // Encontra a ocorrência desbloqueada desta semana
-  const unlockedDate = getUnlockedCellDate(cellId, cell.weekdayNum);
-  if (unlockedDate) {
-    saveCellEventForUser(cell, unlockedDate, userId, currentUser.name, 'jovem');
-
-    // Também cria para o responsável, se houver
-    const allUsers = authApi?.getMockUsers?.() || [];
-    const child=personNext(userId),responsible=allUsers.find(u=>u.role==='responsavel'&&child?.guardianState==='confirmed'&&child.guardianId===u.id);
-    if (responsible) {
-      const evId = `cell_resp_${cellId}_${responsible.id}_${unlockedDate.getTime()}`;
-      dbApi?.save('next_events', {
-        id: evId,
-        date: String(unlockedDate.getDate()),
-        month: unlockedDate.toLocaleDateString('pt-BR', { month: 'long' }),
-        weekDay: unlockedDate.toLocaleDateString('pt-BR', { weekday: 'long' }),
-        time: cell.time,
-        title: `Célula de ${currentUser.name} — ${cell.name}`,
-        text: `Encontro de célula do(a) jovem ${currentUser.name} em ${cell.location}.`,
-        detail: `${currentUser.name} vai participar da ${cell.name} em ${cell.location}.`,
-        location: cell.location,
-        audience: 'responsaveis',
-        isCellEvent: true,
-        cellId: cell.id,
-        cellName: cell.name,
-        participantId: responsible.id,
-        cellWeekKey: getIsoWeekKey(unlockedDate),
-        status: 'pending_leader',
-      });
-    }
-  }
-
-  // Registra interesse para liderança
-  dbApi?.save('next_cell_interests', {
-    id: `ci_${Date.now()}`,
-    userId,
-    userName: currentUser.name,
-    userCity: currentUser.city || '',
-    cellId: cell.id,
-    cellName: cell.name,
-    status: 'pending',
-    createdAt: Date.now(),
-  });
-
-  authApi?.updateSession({ pendingCellId: cell.id, pendingCellName: cell.name });
-  renderCalendar();
-
-  const msg = unlockedDate
-    ? `Você foi adicionado à ${cell.name}! O encontro desta semana aparece na sua agenda. 🙌`
-    : `Você foi adicionado à ${cell.name}! O encontro aparecerá na agenda assim que a liderança confirmar a célula da semana. 🙌`;
-  toast(msg, 'success', 4000);
 }
 
 function selectAgendaItem(index) {

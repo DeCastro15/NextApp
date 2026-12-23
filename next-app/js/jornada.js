@@ -12,8 +12,8 @@ function getChecklist() {
 }
 
 function getTodayEventId() {
-  const today = new Date().getDate();
-  return getEvents().find(e => Number(e.date) === today)?.id || 'culto_geral';
+  const today = new Date().setHours(0, 0, 0, 0);
+  return getEvents().find(e => !e.isCellEvent && parseEventDate(e) === today)?.id || 'culto_geral';
 }
 
 function renderChecklist() {
@@ -262,7 +262,9 @@ function getJourneyData(userId) {
 /** Retorna o pedido de um jovem para um determinado passo */
 function getJourneyRequest(userId, stepId) {
   const all = dbApi?.getAll(JOURNEY_REQUESTS_KEY) || [];
-  return all.find(r => r.userId === userId && r.stepId === stepId) || null;
+  // Um pedido recusado continua no histórico: vale o mais recente.
+  return all.filter(r => r.userId === userId && r.stepId === stepId)
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))[0] || null;
 }
 
 /** Jovem envia comprovante — cria pedido de aprovação */
@@ -273,9 +275,6 @@ function submitJourneyRequest(stepId, photoDataUrl) {
     toast('Anexe uma foto do comprovante antes de enviar.', 'error');
     return;
   }
-
-  const existing = getJourneyRequest(currentUser.id, stepId);
-  if (existing) dbApi?.remove(JOURNEY_REQUESTS_KEY, existing.id);
 
   const req = {
     id: `jreq_${Date.now()}`,

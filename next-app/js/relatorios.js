@@ -217,7 +217,7 @@ function openServoReport(id,m,t){
  const form=modal.querySelector('form');if(!form)return;
  const sync=()=>{const d=form.elements.contatoData;d.required=form.elements.contato.value==='sim';d.disabled=!d.required;d.parentElement.style.display=d.required?'grid':'none';};
  form.elements.contato.onchange=sync;sync();
- form.onsubmit=e=>{
+ form.onsubmit=async e=>{
   e.preventDefault();
   const rightsNow=reportRights(id,m,t);
   if(!rightsNow.edit||simple!==rightsNow.simple||getServoReport(id,m,t)?.updatedAt!==old?.updatedAt)return alert('O registro mudou. Reabra o relatório.');
@@ -226,7 +226,7 @@ function openServoReport(id,m,t){
   const {revisions=[],...prior}=r;
   const report={id:r.id||id+'_'+m+'_'+t,userId:id,userName:who.name,month:m,coordinationId:t,simple,...values,
     createdBy:r.createdBy||currentUser.name,createdAt:r.createdAt||Date.now(),updatedBy:currentUser.name,updatedById:currentUser.id,updatedAt:Date.now(),revisions:old?[...revisions,prior]:[]};
-  saveItem(SERVO_REPORTS_COLLECTION,report);
+  if(!(await submitWrite(form,null,()=>saveItem(SERVO_REPORTS_COLLECTION,report))))return;
   const f=rawFile(id),p=openPeriod(f,t);
   if(p&&m>=(p.start||p.knownFrom).slice(0,7)){
    if(values.apoioLideranca==='sim')p.care=true;

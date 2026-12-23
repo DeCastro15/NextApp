@@ -227,9 +227,17 @@ function savePersonal(id,patch,own=false){
   if('cellId' in changes||'hasCell' in changes)recordNext(f,'Célula • '+(user.cellName||'sem vínculo')+' → '+(changes.cellName??user.cellName??'sem vínculo'),'','common');
   const fields=Object.keys(changes).map(k=>({photo:'foto',phone:'telefone',birthday:'aniversário',age:'idade',name:'nome',city:'cidade',responsible:'responsável',guardianPhone:'telefone do responsável',guardianEmail:'e-mail do responsável'})[k]).filter(Boolean).join(', ');if(fields)recordNext(f,'Cadastro atualizado • '+fields,'','common');
   f.schema=8;storeNext(f);
-  saveItem('next_users',{id,...changes});
+  const before=Object.fromEntries(Object.keys(changes).map(k=>[k,currentUser[k]]));
+  const saving=saveItem('next_users',{id,...changes});
   localStorage.removeItem('nextYouthProfile:'+id);
-  if(id===currentUser.id){Object.assign(currentUser,changes);authApi.updateSession(changes);}
+  if(id===currentUser.id){
+    Object.assign(currentUser,changes);authApi.updateSession(changes);
+    return saving.then(saved=>{
+      if(saved===null){Object.assign(currentUser,before);authApi.updateSession(before);}
+      return saved;
+    });
+  }
+  return saving;
 }
 function renderGuardians(){
   const root=elNext('guardianRequests');if(!root||!canManage())return;

@@ -61,7 +61,7 @@ function renderWeekGroupChat() {
     const send = () => {
       const text = input?.value.trim();
       if (!text) return;
-      saveItem(WEEK_GROUP_COLLECTION, {
+      const sending = saveItem(WEEK_GROUP_COLLECTION, {
         eventId:upcomingScale.eventId,
         id: `wgm_${Date.now()}`,
         senderId: currentUser.id,
@@ -70,6 +70,8 @@ function renderWeekGroupChat() {
         createdAt: Date.now(),
       });
       if (input) input.value = '';
+      // A tela é redesenhada: devolve o texto ao campo que estiver aberto.
+      sending.then(saved => { if (saved === null) keepTextOnFailure(null, document.getElementById('weekGroupInput'), text); });
       renderWeekGroupChat();
     };
     sendBtn.onclick=send;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send();}};

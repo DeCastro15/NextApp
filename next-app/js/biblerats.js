@@ -342,7 +342,8 @@ function bindBREvents() {
   });
 
   // Submeter post
-  document.getElementById('brSubmitPost')?.addEventListener('click', () => {
+  document.getElementById('brSubmitPost')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const caption = document.getElementById('brCaption').value.trim();
     const verse   = document.getElementById('brVerse').value.trim();
     const msg     = document.getElementById('brPostMsg');
@@ -355,7 +356,8 @@ function bindBREvents() {
 
     const profile = getProfileFromStorage();
 
-    dbApi?.save(BR_COLLECTION, {
+    btn.disabled = true;
+    const saved = await dbApi.save(BR_COLLECTION, {
       id:        `br_${Date.now()}`,
       userId:    currentUser.id,
       userName:  currentUser.name,
@@ -367,6 +369,8 @@ function bindBREvents() {
       likes:     [],
       createdAt: Date.now(),
     });
+    btn.disabled = false;
+    if (!saved) { msg.style.color = '#b91c1c'; msg.textContent = SAVE_FAILED; return; }
 
     // Reset
     brPhotoBase64 = '';

@@ -58,12 +58,10 @@ function renderPrivacyPanel() {
     if (action === 'export') return exportMyData();
     if (action === 'delete') {
       if (!confirm('Pedir a exclusão da sua conta e dos seus dados? A liderança geral vai concluir o pedido, e isso não pode ser desfeito depois.')) return;
-      await saveItem('next_users', { id: currentUser.id, deletionRequestedAt: Date.now() });
-      toast('Pedido de exclusão enviado à liderança.', 'success');
+      if (await saveItem('next_users', { id: currentUser.id, deletionRequestedAt: Date.now() })) toast('Pedido de exclusão enviado à liderança.', 'success');
     }
     if (action === 'cancel') {
-      await saveItem('next_users', { id: currentUser.id, deletionRequestedAt: null });
-      toast('Pedido de exclusão cancelado.', 'info');
+      if (await saveItem('next_users', { id: currentUser.id, deletionRequestedAt: null })) toast('Pedido de exclusão cancelado.', 'info');
     }
     renderPrivacyPanel();
   };

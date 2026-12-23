@@ -3245,6 +3245,11 @@ body.dark-mode .ghost-button.danger, body.dark-mode .ficha-chip.danger { color: 
 .add-notice-btn { min-height: 38px; padding: 0 14px; font-size: 0.85rem; }
 .add-notice-btn[hidden] { display: none; }
 .feed-card { position: relative; }
+.feed-empty { display: block; }
+.agenda-month { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.agenda-month .eyebrow { margin: 0; min-width: 132px; text-align: center; }
+.agenda-month button { width: 40px; height: 40px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.agenda-month button:hover { border-color: var(--blue); }
 .feed-delete { border: 0; background: transparent; cursor: pointer; font-size: 0.95rem; opacity: 0.55; padding: 4px; border-radius: 8px; align-self: start; }
 .feed-delete:hover, .feed-delete:focus-visible { opacity: 1; background: rgba(220,38,38,0.08); }
 .notice-modal { max-width: 480px; }

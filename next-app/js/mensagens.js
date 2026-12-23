@@ -133,7 +133,7 @@ function renderYoungChat() {
 let currentGroupId = "Geral";
 const groupNames = {
   "Geral": "Geral (Todos os Servos)",
-  "Servo": "Equipe de Servos",
+  "Servo": "Equipe de Suporte",
   "Integracao": "Equipe de Integração",
   "Intercessao": "Equipe de Intercessão"
 };
@@ -268,7 +268,7 @@ function renderGroupChat() {
 
 function saveGroupMessage(text) {
   if (!text) return;
-  saveItem("next_group_messages", {
+  return saveItem("next_group_messages", {
     id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     groupId: currentGroupId,
     senderId: currentUser.id,
@@ -301,7 +301,7 @@ function saveYoungMessage(text) {
   const leaderId = isLeader ? currentUser.id : chatTargetId;
   const youthId = isLeader ? chatTargetId : currentUser.id;
 
-  saveItem("next_messages", {
+  return saveItem("next_messages", {
     id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     threadId: chatThreadId(youthId, leaderId),
     leaderId,
@@ -325,7 +325,7 @@ function renderRoleAdminOptions() {
     .join("");
 }
 
-function changeUserRole(event) {
+async function changeUserRole(event) {
   event.preventDefault();
   if (!canManage()) return;
   const userId = document.querySelector("#userToChangeRole").value;
@@ -335,8 +335,9 @@ function changeUserRole(event) {
   if (!user) return;
 
   if (userId === currentUser.id || !Object.hasOwnProperty.call(roleLabels,newRole)) return;
-  saveItem("next_users", { ...user, role: newRole });
-  document.querySelector("#roleChangeMessage").textContent = `Cargo de ${user.name} atualizado com sucesso!`;
+  const message = document.querySelector("#roleChangeMessage");
+  if (!(await submitWrite(event.currentTarget, message, () => saveItem("next_users", { ...user, role: newRole })))) return;
+  message.textContent = `Cargo de ${user.name} atualizado com sucesso!`;
   renderRoleAdminOptions();
 }
 
@@ -453,7 +454,7 @@ function saveLeaderReply(text) {
   const thread = groupedThreads().find((item) => item.threadId === selectedThreadId);
   if (!thread) return;
 
-  saveItem("next_messages", {
+  return saveItem("next_messages", {
     id: `msg_${Date.now()}`,
     threadId: thread.threadId,
     leaderName: thread.leaderName,

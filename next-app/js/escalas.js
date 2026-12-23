@@ -86,7 +86,7 @@ function fillScaleDates() {
   const today = todayIso();
   const sats = saturdaysOf(month);
   const label = iso => { const [, m, d] = iso.split('-'); return `Sábado ${d}/${m}`; };
-  const others = getEvents().filter(e => !e.isService);
+  const others = getEvents().filter(e => !e.isService && !e.isCellEvent && isoLocal(new Date(parseEventDate(e))).startsWith(month));
   selectEl.innerHTML =
     `<optgroup label="Sábados de culto">${sats.map(iso => {
       const done = dept && findScale(SERVICE_PREFIX + iso, dept);
@@ -180,7 +180,7 @@ function drawScaleFields() {
   }).join('');
 }
 
-function saveScaleFromEditor() {
+async function saveScaleFromEditor() {
   const eventId = document.querySelector('#scaleEventSelect').value;
   const dept = document.querySelector('#scaleDeptSelect').value;
   const message = document.querySelector('#scaleMessage');
@@ -204,10 +204,11 @@ function saveScaleFromEditor() {
     message.textContent = 'Escala não publicada. Confira os vínculos, afastamentos e bloqueios.'; return;
   }
   const iso = eventId.startsWith(SERVICE_PREFIX) ? eventId.slice(SERVICE_PREFIX.length) : '';
-  saveItem('next_scales', {
+  const saved = await saveItem('next_scales', {
     id: existing?.id || `scale_${dept}_${eventId}`, eventId, dept, date: iso, assignments,
     updatedAt: Date.now(), updatedBy: currentUser.name, ...(existing ? {} : { createdAt: Date.now() }),
   });
+  if (!saved) { message.textContent = SAVE_FAILED; return; }
   fillScaleDates();
   renderDynamicScaleFields();
   message.textContent = existing ? 'Escala atualizada.' : 'Escala publicada. Veja o quadro em Área dos Servos → Escalas.';
@@ -218,7 +219,7 @@ function deleteScaleFromEditor() {
   const existing = findScale(document.querySelector('#scaleEventSelect').value, document.querySelector('#scaleDeptSelect').value);
   if (!existing || !canEditCoordination(existing.dept)) return;
   showConfirm('Excluir esta escala? As presenças já registradas para ela deixam de aparecer.', async () => {
-    await dbApi.remove('next_scales', existing.id);
+    if (!(await dbApi.remove('next_scales', existing.id))) return;
     fillScaleDates();
     renderDynamicScaleFields();
     document.querySelector('#scaleMessage').textContent = 'Escala excluída.';

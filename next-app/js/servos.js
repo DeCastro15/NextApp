@@ -152,7 +152,9 @@ function renderPastScales() {
 function parseEventDate(ev) {
   if (!ev) return null;
   try {
-    const now = new Date();
+    // Eventos antigos não guardam o ano: vale o da criação (data no registro ou no id).
+    const created = Number(ev.createdAt) || Number(/_(\d{13})$/.exec(String(ev.id || ''))?.[1]);
+    const now = created ? new Date(created) : new Date();
     const day = parseInt(ev.date);
     const names='janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
     const ix=names.indexOf(String(ev.month||'').trim().toLowerCase());

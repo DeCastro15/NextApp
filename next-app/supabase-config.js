@@ -380,9 +380,49 @@ const NextDB = (() => {
     return getAll(collection).find((item) => item.id === id) || null;
   }
 
+  // ── Gravações no servidor ──
+  // A tela atualiza na hora; se o servidor recusar (ou faltar conexão), a alteração é
+  // desfeita neste aparelho, a pessoa é avisada e quem chamou recebe null/false.
+  const pendingWrites = new Set();
+
+  function trackWrite(collection, request, undo) {
+    const write = (async () => {
+      let error;
+      try { ({ error } = await request()); } catch (e) { error = e; }
+      if (!error) return true;
+      undo();
+      reportCloudError(collection, error);
+      window.dispatchEvent(new CustomEvent('next:save-failed', { detail: { collection } }));
+      return false;
+    })();
+    pendingWrites.add(write);
+    write.finally(() => pendingWrites.delete(write));
+    return write;
+  }
+
+  const hasPendingWrites = () => pendingWrites.size > 0;
+  const writesSettled = async () => (await Promise.all([...pendingWrites])).every(Boolean);
+
+  // Volta só os campos desta gravação (outra alteração mais nova é preservada).
+  function undoSave(collection, item, before) {
+    const rows = getAll(collection);
+    const at = rows.findIndex((i) => i.id === item.id);
+    if (at < 0) return;
+    if (!before) rows.splice(at, 1);
+    else {
+      Object.keys(item).forEach((key) => {
+        // undefined some do JSON: o campo que não existia antes deixa de existir.
+        if (JSON.stringify(rows[at][key]) === JSON.stringify(item[key])) rows[at][key] = before[key];
+      });
+    }
+    localStorage.setItem(collection, JSON.stringify(rows));
+  }
+
+  // Devolve o item gravado, ou null se o servidor não aceitou.
   async function save(collection, item) {
     const items = getAll(collection);
     const idx = items.findIndex((i) => i.id === item.id);
+    const before = idx >= 0 ? items[idx] : null;
     if (idx >= 0) {
       items[idx] = { ...items[idx], ...item };
     } else {
@@ -397,8 +437,10 @@ const NextDB = (() => {
       // A foto de perfil vai para o Storage (campo photoPath); "photo" é só o link temporário local.
       const { photo, ...patch } = item;
       const cloudItem = collection === 'next_users' ? patch : item;
-      const { error } = await supabaseClient.rpc('nx_upsert', { p_table: collection, p_id: item.id, p_patch: cloudItem });
-      if (error) reportCloudError(collection, error);
+      const ok = await trackWrite(collection,
+        () => supabaseClient.rpc('nx_upsert', { p_table: collection, p_id: item.id, p_patch: cloudItem }),
+        () => undoSave(collection, item, before));
+      if (!ok) return null;
     }
     return item;
   }
@@ -407,20 +449,32 @@ const NextDB = (() => {
   let lastCloudErrorToast = 0;
   function reportCloudError(collection, error) {
     console.error(`Erro ao salvar em ${collection}:`, error.message);
-    if (Date.now() - lastCloudErrorToast < 8000) return;
+    if (Date.now() - lastCloudErrorToast < 3000) return;
     lastCloudErrorToast = Date.now();
     if (typeof window.toast === 'function') {
-      window.toast('Não foi possível salvar no servidor. Verifique sua permissão ou conexão e recarregue a página.', 'error', 6000);
+      const noNetwork = !navigator.onLine || /fetch|network|load failed/i.test(error.message || '');
+      window.toast(noNetwork ? 'Sem conexão: a alteração não foi salva. Tente de novo quando a internet voltar.'
+        : 'O servidor não aceitou a alteração, e ela não foi salva. Verifique sua permissão.', 'error', 6000);
     }
   }
 
   async function remove(collection, id) {
-    const items = getAll(collection).filter((i) => i.id !== id);
-    localStorage.setItem(collection, JSON.stringify(items));
-    if (supabaseClient && CLOUD_TABLES.includes(collection)) {
-      const { error } = await supabaseClient.from(collection).delete().eq('id', id);
-      if (error) reportCloudError(collection, error);
-    }
+    const all = getAll(collection);
+    const at = all.findIndex((i) => i.id === id);
+    localStorage.setItem(collection, JSON.stringify(all.filter((i) => i.id !== id)));
+    if (!supabaseClient || !CLOUD_TABLES.includes(collection)) return true;
+    return trackWrite(collection, async () => {
+      const { data, error } = await supabaseClient.from(collection).delete().eq('id', id).select('id');
+      if (error || data?.length) return { error };
+      // Sem permissão, o banco não dá erro: só não apaga nada. Confere se o registro continua lá.
+      const { data: still, error: checkError } = await supabaseClient.from(collection).select('id').eq('id', id).maybeSingle();
+      return { error: checkError || (still ? { message: 'exclusão não permitida' } : null) };
+    }, () => {
+      const rows = getAll(collection);
+      if (at < 0 || rows.some((i) => i.id === id)) return;
+      rows.splice(at, 0, all[at]);
+      localStorage.setItem(collection, JSON.stringify(rows));
+    });
   }
 
   // Baixa uma tabela ministerial (já filtrada pelas regras do servidor) para o navegador.
@@ -505,11 +559,12 @@ const NextDB = (() => {
   }
 
   async function setValue(key, value) {
+    const before = localStorage.getItem(key);
     localStorage.setItem(key, JSON.stringify(value));
-    if (supabaseClient && CLOUD_VALUES.includes(key)) {
-      const { error } = await supabaseClient.rpc('nx_upsert', { p_table: 'next_settings', p_id: key, p_patch: { value } });
-      if (error) reportCloudError('next_settings', error);
-    }
+    if (!supabaseClient || !CLOUD_VALUES.includes(key)) return true;
+    return trackWrite('next_settings',
+      () => supabaseClient.rpc('nx_upsert', { p_table: 'next_settings', p_id: key, p_patch: { value } }),
+      () => (before === null ? localStorage.removeItem(key) : localStorage.setItem(key, before)));
   }
 
   async function syncFromCloud() {
@@ -635,7 +690,7 @@ const NextDB = (() => {
     return { id, minor };
   }
 
-  return { getAll, getOne, save, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount,
+  return { getAll, getOne, save, hasPendingWrites, writesSettled, remove, getValue, setValue, syncFromCloud, pullTable, uploadPhoto, guardianConsent, eraseUser, createAccount,
     youthOverview, uploadCertificate, certificateUrl, removeCertificate };
 })();
 

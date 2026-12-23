@@ -100,8 +100,9 @@ function fillProfileForm(profile) {
   applyProfile(profile);
 }
 
-function saveProfile(event) {
+async function saveProfile(event) {
   event.preventDefault();
+  const form = event.currentTarget;
   const profile = {
     name: document.querySelector("#profileName").value.trim(),
     age: document.querySelector("#profileAge").value,
@@ -124,11 +125,14 @@ function saveProfile(event) {
      for(const a of getAll('next_cell_interests',[]).filter(a=>a.userId===currentUser.id&&a.status==='pending'))saveItem('next_cell_interests',{...a,status:'cancelled'});
      saveItem('next_cell_interests',{id:uidNext(),cellId:c.id,cellName:c.name,userId:currentUser.id,userName:profile.name,userCity:profile.city,createdAt:Date.now(),status:'pending'});
      toast('Solicitação de célula enviada à liderança.','success');
+     renderCalendar();
     }
   }else delete profile.responsible;
-  savePersonal(currentUser.id,profile,true);
+  const message = document.querySelector("#profileMessage");
+  // savePersonal devolve null só quando o servidor recusa (sem nada para mudar, está tudo certo).
+  if (!(await submitWrite(form, message, async () => (await savePersonal(currentUser.id,profile,true)) !== null))) return;
   fillProfileForm(getProfileFromStorage());
-  document.querySelector("#profileMessage").textContent =
+  message.textContent =
     USE_MOCK_DB ? "Perfil salvo neste navegador." : "Perfil salvo na nuvem! ✓";
   }
 
@@ -444,14 +448,16 @@ function renderCellPendingList() {
   }).join("");
 }
 
-function savePost(event) {
+async function savePost(event) {
   event.preventDefault();
   if (!canManage()) return;
+  const form = event.currentTarget;
+  const message = document.querySelector("#postMessage");
   const title = document.querySelector("#postTitle").value.trim();
   const text = document.querySelector("#postText").value.trim();
   if (!title || !text) return;
 
-  saveItem("next_posts", {
+  const saved = await submitWrite(form, message, () => saveItem("next_posts", {
     id: `p_${Date.now()}`,
     tag: document.querySelector("#postTag").value.trim() || "Aviso",
     title,
@@ -459,65 +465,81 @@ function savePost(event) {
     senderId: currentUser.id,
     senderName: currentUser.name,
     createdAt: Date.now(),
-  });
+  }));
+  if (!saved) return;
 
-  event.currentTarget.reset();
-  document.querySelector("#postMessage").textContent = "Aviso publicado no feed.";
+  form.reset();
+  message.textContent = "Aviso publicado no feed.";
   renderFeed();
 }
 
-function saveEvent(event) {
+async function saveEvent(event) {
   event.preventDefault();
   if (!canManage()) return;
-  const day = document.querySelector("#eventDate").value;
+  const form = event.currentTarget;
+  const message = document.querySelector("#eventMessage");
+  const iso = document.querySelector("#eventDate").value;
   const title = document.querySelector("#eventTitle").value.trim();
-  if (!day || !title) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !title) {
+    message.textContent = "Informe a data e o título do evento.";
+    return;
+  }
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const detail = document.querySelector("#eventDetail").value.trim() || title;
 
-  saveItem("next_events", {
+  const saved = await submitWrite(form, message, () => saveItem("next_events", {
     id: `e_${Date.now()}`,
-    date: String(Number(day)),
-    month: currentMonthName(),
-    weekDay: weekDayForDate(day),
+    date: String(day),
+    month: date.toLocaleDateString("pt-BR", { month: "long" }),
+    year,
+    weekDay: date.toLocaleDateString("pt-BR", { weekday: "long" }),
     time: document.querySelector("#eventTime").value.trim() || "--",
     title,
-    text: document.querySelector("#eventDetail").value.trim() || title,
-    detail: document.querySelector("#eventDetail").value.trim() || title,
+    text: detail,
+    detail,
     location: "AD Fonte de Vida",
     audience: document.querySelector("#eventAudience").value,
-  });
+  }));
+  if (!saved) return;
 
-  event.currentTarget.reset();
+  form.reset();
   renderEventAudienceOptions();
-  document.querySelector("#eventMessage").textContent = "Evento adicionado na agenda.";
-  renderCalendar();
+  message.textContent = `Evento adicionado na agenda em ${date.toLocaleDateString("pt-BR")}.`;
+  showAgendaMonth(date);
+  renderHeroNext();
 }
 
-function saveProduct(event) {
+async function saveProduct(event) {
   event.preventDefault();
   if (!canManage()) return;
+  const form = event.currentTarget;
+  const message = document.querySelector("#productMessage");
   const title = document.querySelector("#productTitle").value.trim();
   if (!title) return;
 
-  saveItem("next_products", {
+  const saved = await submitWrite(form, message, () => saveItem("next_products", {
     id: `prod_${Date.now()}`,
     title,
     text: document.querySelector("#productText").value.trim() || "Produto Next.",
     price: document.querySelector("#productPrice").value.trim() || "Consultar",
     available: true,
-  });
+  }));
+  if (!saved) return;
 
-  event.currentTarget.reset();
-  document.querySelector("#productMessage").textContent = "Produto adicionado na loja.";
+  form.reset();
+  message.textContent = "Produto adicionado na loja.";
   renderShop();
 }
 
-function savePrayer(event) {
+async function savePrayer(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const text = form.elements.pedido.value.trim();
   if (!text) return;
 
-  saveItem("next_prayers", {
+  const message = document.querySelector("#prayerMessage");
+  const saved = await submitWrite(form, message, () => saveItem("next_prayers", {
     id: `pr_${Date.now()}`,
     senderId: currentUser.id,
     senderName: currentUser.name,
@@ -525,9 +547,10 @@ function savePrayer(event) {
     wantsReply: form.elements.retorno.checked,
     text,
     createdAt: Date.now(),
-  });
+  }));
+  if (!saved) return;
 
-  document.querySelector("#prayerMessage").textContent = "Pedido enviado para a liderança! 🙏";
+  message.textContent = "Pedido enviado para a liderança! 🙏";
   form.reset();
   renderMyPrayers();
   renderPrayerAdminList();
