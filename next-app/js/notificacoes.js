@@ -4,7 +4,7 @@
 
 const PUSH_TOPICS = [
   { key: 'verso', label: 'Versículo do dia, às 7h' },
-  { key: 'sabado', label: '"Hoje tem Next", aos sábados ao meio-dia' },
+  { key: 'sabado', label: 'Eventos do dia que estão na Agenda ("Hoje tem...")' },   // chave antiga mantida: preserva quem já ativou
 ];
 
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
