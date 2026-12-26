@@ -86,7 +86,12 @@ function fillScaleDates() {
   const today = todayIso();
   const sats = saturdaysOf(month);
   const label = iso => { const [, m, d] = iso.split('-'); return `Sábado ${d}/${m}`; };
-  const others = getEvents().filter(e => !e.isService && !e.isCellEvent && isoLocal(new Date(parseEventDate(e))).startsWith(month));
+  // O culto de sábado cadastrado na Agenda já está na lista de sábados (só fica à parte se já tiver escala própria).
+  const others = getEvents().filter(e => {
+    if (e.isService || e.isCellEvent) return false;
+    const iso = isoLocal(new Date(parseEventDate(e)));
+    return iso.startsWith(month) && !(sats.includes(iso) && isCultoEvent(e) && !getAll('next_scales', []).some(s => s.eventId === e.id));
+  });
   selectEl.innerHTML =
     `<optgroup label="Sábados de culto">${sats.map(iso => {
       const done = dept && findScale(SERVICE_PREFIX + iso, dept);

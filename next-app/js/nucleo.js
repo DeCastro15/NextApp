@@ -1190,9 +1190,13 @@ function renderCalendar() {
 
 // ── Início: próximos encontros ──
 // O destaque mostra o que vem a seguir na Agenda (para o perfil de cada um) e roda entre
-// até 3 itens dos próximos 14 dias. O culto de sábado entra sempre, mesmo sem evento cadastrado.
-const WEEKLY_CULTO = { id: 'culto-semanal', title: 'Culto Next', time: '19h', location: 'AD Fonte de Vida',
-  text: 'Louvor, palavra e comunhão.' };
+// até 3 itens dos próximos 14 dias. Sábado sem culto nem outro evento na Agenda vira um recado animado.
+const NO_CULTO_MESSAGES = [
+  ['Pausa pra recarregar! 🔋', 'Aproveite pra descansar e curtir a família.'],
+  ['A chama continua acesa! 🔥', 'Que tal chamar um amigo pra orar junto?'],
+  ['Fôlego novo pra voltar com tudo! 💙', 'Separe um tempinho a sós com Deus.'],
+];
+const isCultoEvent = ev => !ev.isCellEvent && /\b(culto|next)\b/i.test(ev.title || '');
 const HERO_ROTATE_MS = 7000;
 const heroState = { items: [], index: 0, timer: null };
 
@@ -1216,18 +1220,35 @@ function heroHighlights(now = new Date()) {
     .map(ev => ({ ev, start: eventStartMs(ev) }))
     .filter(x => x.start && x.start + LIVE_MS > now.getTime());
 
-  // Culto de sábado: o próximo (o de hoje vale até 2h depois do início).
+  // Sábado mais próximo (o de hoje vale até 2h depois das 19h).
   const sat = new Date(now); sat.setHours(19, 0, 0, 0);
   sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7));
   if (sat.getTime() + LIVE_MS <= now.getTime()) sat.setDate(sat.getDate() + 7);
-  const sameDay = x => new Date(x.start).toDateString() === sat.toDateString();
-  if (!items.some(x => sameDay(x) && /culto/i.test(x.ev.title || ''))) {
-    items.push({ ev: { ...WEEKLY_CULTO, isWeeklyCulto: true }, start: sat.getTime() });
+  const satIso = isoLocal(sat);
+  const covered = getEvents().some(ev => {
+    if (ev.isCellEvent) return false;
+    const iso = isoLocal(new Date(parseEventDate(ev)));
+    return iso === satIso || (isCultoEvent(ev) && iso >= isoLocal(now) && iso < satIso);
+  });
+  // Sem a Agenda baixada (primeiro acesso sem internet), não dá para afirmar que não tem culto.
+  if (!covered && localStorage.getItem('next_events') !== null) {
+    const next = items.filter(x => isCultoEvent(x.ev) && x.start > sat.getTime()).sort((a, b) => a.start - b.start)[0];
+    items.push({ ev: noCultoEvent(sat, now, next), start: sat.getTime() });
   }
 
   items.sort((a, b) => a.start - b.start);
   const soon = items.filter(x => x.start <= horizon);
-  return (soon.length ? soon : items).slice(0, 3).map(x => ({ ...x, live: x.start <= now.getTime() }));
+  return (soon.length ? soon : items).slice(0, 3).map(x => ({ ...x, live: !x.ev.isNoCulto && x.start <= now.getTime() }));
+}
+
+// Recado do sábado sem culto (a frase muda a cada semana) com a data do próximo, se já estiver na Agenda.
+function noCultoEvent(sat, now, next) {
+  const [title, idea] = NO_CULTO_MESSAGES[Math.floor(sat.getTime() / (7 * 86400000)) % NO_CULTO_MESSAGES.length];
+  const when = isoLocal(sat) === isoLocal(now) ? 'Hoje' : 'Neste sábado';
+  const back = next
+    ? `O próximo já tem data: ${new Date(next.start).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })}${prettyTime(next.ev.time) ? ' às ' + prettyTime(next.ev.time) : ''}!`
+    : 'Fique de olho na Agenda: o próximo aparece lá!';
+  return { id: 'sem-culto', title, isNoCulto: true, message: `${when} não vai ter culto Next. ${idea} ${back}` };
 }
 
 function heroWhen(start, now = new Date()) {
@@ -1248,11 +1269,11 @@ function paintHero() {
   const when = heroWhen(start);
   const time = prettyTime(ev.time);
   const isToday = when === 'Hoje';
-  const eyebrow = live ? 'Acontecendo agora' : heroState.index === 0 ? 'Próximo encontro' : 'Em breve';
-  const title = ev.isWeeklyCulto || /culto next/i.test(ev.title || '')
+  const eyebrow = ev.isNoCulto ? 'Recado do Next' : live ? 'Acontecendo agora' : heroState.index === 0 ? 'Próximo encontro' : 'Em breve';
+  const title = /culto next/i.test(ev.title || '')
     ? (isToday ? `Hoje tem Next${time ? ' às ' + time : ''}` : 'Culto Next')
     : ev.title;
-  const meta = [live || isToday ? (live ? 'Agora' : time ? `Hoje às ${time}` : 'Hoje') : `${when}${time ? ' às ' + time : ''}`,
+  const meta = ev.isNoCulto ? ev.message : [live || isToday ? (live ? 'Agora' : time ? `Hoje às ${time}` : 'Hoje') : `${when}${time ? ' às ' + time : ''}`,
     ev.location, ev.cellStatus === 'pending' && 'a confirmar'].filter(Boolean).join(' · ');
   const many = heroState.items.length > 1;
   el.innerHTML = `
@@ -1345,6 +1366,7 @@ function renderAgendaDetail(index) {
       <span class="small-badge">${escapeHtml(item.time || "--")}</span>
       <span class="small-badge">${escapeHtml(item.location || "AD Fonte de Vida")}</span>
       <span class="small-badge">${formatAudience(item.audience)}</span>
+      ${item.seriesId ? '<span class="small-badge">🔁 Toda semana</span>' : ''}
     </div>
     ${cellActionHtml}
     ${!isCellEvent && canEditPublished(item) ? `

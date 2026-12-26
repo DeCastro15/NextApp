@@ -106,6 +106,62 @@ function openProductModal(productId = '') {
   };
 }
 
+// ── Evento que se repete toda semana ──
+// Cada data vira um evento próprio (mesmo seriesId): Agenda, escalas e notificação funcionam igual,
+// e dá para tirar só uma semana.
+const WEEKLY_MAX = 53;
+
+function weeklyDates(from, until) {
+  const dates = [];
+  for (const d = new Date(from + 'T12:00:00'); isoLocal(d) <= until && dates.length < WEEKLY_MAX; d.setDate(d.getDate() + 7)) dates.push(isoLocal(d));
+  return dates;
+}
+
+function monthsAfter(iso, months) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setMonth(d.getMonth() + months);
+  return isoLocal(d);
+}
+
+// Executa em grupos pequenos, para não disparar dezenas de gravações de uma vez.
+async function inBatches(items, run, size = 6) {
+  const results = [];
+  for (let i = 0; i < items.length; i += size) results.push(...await Promise.all(items.slice(i, i + size).map(run)));
+  return results;
+}
+
+// Tudo ou nada: se uma data falhar, desfaz as que entraram.
+async function saveEvents(events) {
+  const results = [];
+  for (let i = 0; i < events.length; i += 6) {
+    results.push(...await Promise.all(events.slice(i, i + 6).map(ev => saveItem('next_events', ev))));
+    if (results.includes(null)) break;
+  }
+  if (!results.includes(null)) return true;
+  await inBatches(results.filter(Boolean), ev => dbApi.remove('next_events', ev.id));
+  return null;
+}
+
+function removeAgendaEvent(eventId) {
+  const all = getAll('next_events', []);
+  const event = all.find(ev => ev.id === eventId);
+  if (!event || !canEditPublished(event)) return;
+  const remove = async events => {
+    const removed = await inBatches(events, ev => dbApi.remove('next_events', ev.id));
+    renderCalendar();
+    renderHeroNext();
+    if (removed.every(Boolean)) toast(events.length > 1 ? `${events.length} datas retiradas da agenda.` : 'Evento retirado da agenda.', 'success');
+  };
+  const following = event.seriesId
+    ? all.filter(ev => ev.seriesId === event.seriesId && parseEventDate(ev) >= parseEventDate(event) && canEditPublished(ev)) : [];
+  if (following.length < 2) { showConfirm('Remover este evento do cronograma?', () => remove([event])); return; }
+  showChoiceModal(`"${event.title}" se repete toda semana. O que você quer retirar?`, [
+    { label: 'Só esta data', primary: true, onClick: () => remove([event]) },
+    { label: `Esta e as próximas (${following.length} datas)`, onClick: () => remove(following) },
+    { label: 'Cancelar' },
+  ]);
+}
+
 function openEventModal() {
   if (!canPostNotice()) return;
   const month = agendaMonthStart();
@@ -118,23 +174,48 @@ function openEventModal() {
         <label class="ficha-field">Data<input type="date" name="date" value="${start}" required /></label>
         <label class="ficha-field">Horário<input type="time" name="time" value="19:00" required /></label>
       </div>
+      <label class="youth-check"><input type="checkbox" name="weekly" /> Repetir toda semana</label>
+      <div data-weekly hidden>
+        <label class="ficha-field">Repetir até<input type="date" name="until" /></label>
+        <p class="safety-note" data-weekly-info aria-live="polite"></p>
+      </div>
       <label class="ficha-field">Local<input type="text" name="location" maxlength="120" value="${EVENT_PLACE}" required /></label>
       <label class="ficha-field">Quem vê<select name="audience">${eventAudienceOptionsHtml()}</select></label>
       <label class="ficha-field">Detalhes (opcional)<textarea name="detail" rows="3" maxlength="600" placeholder="O que a galera precisa saber?"></textarea></label>
       <button class="primary-button" type="submit">Adicionar à agenda</button>
       <p class="form-message" role="status" data-msg></p>
     </form>`, 'title');
+  const { weekly, date, until } = form.elements;
+  let untilTouched = false;
+  const datesOf = () => (weekly.checked ? weeklyDates(date.value, until.value) : [date.value]);
+  const paintWeekly = () => {
+    form.querySelector('[data-weekly]').hidden = !weekly.checked;
+    until.required = weekly.checked;
+    if (!date.value) return;
+    until.min = date.value;
+    until.max = monthsAfter(date.value, 12);
+    if (!untilTouched) until.value = monthsAfter(date.value, 6);
+    const dates = until.value ? datesOf() : [];
+    const weekday = new Date(date.value + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+    form.querySelector('[data-weekly-info]').textContent = dates.length
+      ? `${dates.length} ${dates.length === 1 ? 'data' : 'datas'}, sempre ${/^(s[áa]bado|domingo)$/.test(weekday) ? 'no' : 'na'} ${weekday}, até ${formatIsoDate(dates.at(-1))}. Depois dá para retirar só uma semana.` : '';
+  };
+  form.onchange = e => { if (e.target === until) untilTouched = true; paintWeekly(); };
   form.onsubmit = async e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form));
     if (!v.title.trim()) { msg.textContent = 'Escreva o nome do evento.'; return; }
     const item = eventRecord({ ...v, iso: v.date, time: v.time.replace(':', 'h').replace(/h00$/, 'h') });
-    if (!(await submitWrite(form, msg, () => saveItem('next_events', item)))) return;
+    const dates = datesOf();
+    const events = dates.length < 2 ? [item] : dates.map((iso, i) => ({
+      ...eventRecord({ ...item, iso }), id: `${item.id}_${i}`, seriesId: item.id,
+    }));
+    if (!(await submitWrite(form, msg, () => saveEvents(events)))) return;
     close();
-    agendaState.selectedId = item.id;
+    agendaState.selectedId = events[0].id;
     showAgendaMonth(new Date(v.date + 'T12:00:00'));
     renderHeroNext();
-    toast('Evento adicionado à agenda! 📅', 'success');
+    toast(events.length > 1 ? `${events.length} datas adicionadas à agenda! 📅` : 'Evento adicionado à agenda! 📅', 'success');
   };
 }
 

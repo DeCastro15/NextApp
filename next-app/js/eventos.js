@@ -240,12 +240,7 @@ function bindEvents() {
   document.querySelector("#agendaDetail")?.addEventListener("click", (event) => {
     const deleteBtn = event.target.closest("#deleteEventBtn");
     const eventId = deleteBtn?.dataset.eventId;
-    if (!eventId || !canEditPublished(getAll("next_events", []).find(ev => ev.id === eventId))) return;
-
-    showConfirm(
-      'Remover este evento do cronograma?',
-      () => { NextDB.remove("next_events", eventId); renderCalendar(); }
-    );
+    if (eventId) removeAgendaEvent(eventId);
   });
 
   document.querySelector("#cultStatusOptions")?.addEventListener("click", (event) => {
