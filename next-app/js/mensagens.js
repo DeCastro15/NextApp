@@ -28,51 +28,139 @@ function ensureChatBackBtn(chatHeadEl, layoutEl) {
   chatHeadEl.insertBefore(btn, chatHeadEl.firstChild);
 }
 
+// ── Resumo das conversas: última mensagem e não lidas ──
+// O que já foi lido fica guardado neste aparelho, conversa por conversa.
+const CHAT_SEEN_KEY = `next_chat_seen:${currentUser?.id}`;
+let openedThreadId = "";   // conversa que a pessoa abriu (a primeira da lista, aberta sozinha, não conta como lida)
+
+function chatSeen() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_SEEN_KEY));
+    if (saved?.threads) return saved;
+  } catch { /* recomeça */ }
+  return { base: getLastSeenTimestamp(), threads: {} };   // base: última visita na versão anterior do app
+}
+
+function markThreadSeen(threadId) {
+  const latest = Math.max(0, ...getMessages().filter(m => m.threadId === threadId).map(m => Number(m.createdAt) || 0));
+  const seen = chatSeen();
+  if (!latest || (seen.threads[threadId] || 0) >= latest) return;
+  seen.threads[threadId] = latest;
+  localStorage.setItem(CHAT_SEEN_KEY, JSON.stringify(seen));
+  updateUnreadBadge();
+}
+
+// Conversa aberta pela pessoa e visível na tela agora.
+function isReading(threadId, viewId) {
+  const view = document.getElementById(viewId);
+  return openedThreadId === threadId && document.visibilityState === "visible" && view?.classList.contains("active")
+    && (!isMobileView() || view.querySelector(".chat-layout")?.classList.contains("mobile-chat-open"));
+}
+
+function threadSummaries() {
+  const threads = new Map();
+  for (const message of getMessages()) {
+    if (!canSeeThread(message)) continue;
+    const at = Number(message.createdAt) || 0;
+    let t = threads.get(message.threadId);
+    if (!t) threads.set(message.threadId, t = { threadId: message.threadId, ...threadParts(message.threadId), latest: message, at, myLast: 0, received: [], count: 0 });
+    if (at > t.at) { t.latest = message; t.at = at; }
+    t.count++;
+    if (message.senderId === currentUser.id) t.myLast = Math.max(t.myLast, at); else t.received.push(at);
+  }
+  const seen = chatSeen();
+  // Quem respondeu já leu o que veio antes.
+  threads.forEach(t => {
+    const readUntil = Math.max(seen.base, seen.threads[t.threadId] || 0, t.myLast);
+    t.unread = t.received.filter(at => at > readUntil).length;
+  });
+  return threads;
+}
+
+function chatTime(at) {
+  const d = new Date(at);
+  return isoLocal(d) === todayIso()
+    ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+// Linha da lista: nome, começo da última mensagem, horário e quantas não foram lidas.
+function chatItemHtml({ attrs, avatar, name, active, summary }) {
+  const unread = summary?.unread || 0;
+  const preview = summary ? `${summary.latest.senderId === currentUser.id ? "Você: " : ""}${String(summary.latest.text || "").slice(0, 80)}` : "";
+  return `
+    <button class="leader-item ${active ? "active" : ""} ${unread ? "unread" : ""}" type="button" ${attrs}>
+      ${avatar}
+      <span class="chat-item-main">
+        <strong>${escapeHtml(name)}</strong>
+        ${preview ? `<span class="chat-item-preview">${escapeHtml(preview)}</span>` : ""}
+      </span>
+      ${summary ? `<span class="chat-item-side">
+        <span>${chatTime(summary.at)}</span>
+        ${unread ? `<b class="chat-unread" aria-label="${unread} ${unread === 1 ? "mensagem não lida" : "mensagens não lidas"}">${unread > 9 ? "9+" : unread}</b>` : ""}
+      </span>` : ""}
+    </button>`;
+}
+
+// Mais recentes primeiro; quem ainda não tem conversa vem depois, em ordem alfabética.
+function byRecentChat(summaryOf) {
+  return (a, b) => (summaryOf(b)?.at || 0) - (summaryOf(a)?.at || 0) || a.name.localeCompare(b.name, "pt-BR");
+}
+
+const anonymousMode = () => !LEADER_ROLES.includes(currentUser.role) && Boolean(document.querySelector("#anonymousChat")?.checked);
+
+// Abre a conversa com a pessoa. O jovem pode ter duas com o mesmo líder (com nome e anônima):
+// abre a que tem mensagem não lida ou, se não houver, a mais recente.
+function selectChatTarget(id, name) {
+  chatTargetId = id;
+  chatTargetName = name;
+  const toggle = document.querySelector("#anonymousChat");
+  if (LEADER_ROLES.includes(currentUser.role) || !toggle) return;
+  const threads = threadSummaries();
+  const named = threads.get(chatThreadId(currentUser.id, id));
+  const anon = threads.get(chatThreadId(currentUser.id, id, true));
+  const score = t => (t ? (t.unread ? 1e15 : 0) + t.at : 0);
+  toggle.checked = score(anon) > score(named);
+}
+
+function currentChatThreadId() {
+  return LEADER_ROLES.includes(currentUser.role)
+    ? chatThreadId(chatTargetId, currentUser.id)
+    : chatThreadId(currentUser.id, chatTargetId, anonymousMode());
+}
+
 function renderChatContacts() {
   const listEl = document.querySelector("#leaderList");
   if (!listEl) return;
 
-  const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-  
-  document.querySelector("#chatListEyebrow").textContent = isLeader ? "Nova conversa" : "Escolha alguém";
-  document.querySelector("#chatListTitle").textContent = isLeader ? "Jovens do Next" : "Líderes disponíveis";
-  
-  let contactsHTML = "";
+  const isLeader = LEADER_ROLES.includes(currentUser.role);
 
-  if (!isLeader) {
-     const leaders = chatLeaders().filter(l => l.name.toLowerCase().includes(chatSearchTerm));
-     if (!leaders.some(l => l.id === chatTargetId) && leaders.length > 0) {
-         chatTargetName = leaders[0].name;
-         chatTargetId = leaders[0].id;
-     }
-     contactsHTML = leaders.map(leader => {
-        const active = leader.id === chatTargetId ? "active" : "";
-        return `
-          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${escapeHtml(leader.name)}" data-chat-id="${escapeHtml(leader.id)}">
-            ${leaderAvatarHtml(leader)}
-            <span class="leader-label"><strong>${escapeHtml(leader.name)}</strong></span>
-          </button>
-        `;
-     }).join("");
-  } else {
-     const jovens = getUsers().filter(u => u.role === "jovem" && u.name.toLowerCase().includes(chatSearchTerm));
-     if (!chatTargetId && jovens.length > 0) {
-         chatTargetName = jovens[0].name;
-         chatTargetId = jovens[0].id;
-     }
-     contactsHTML = jovens.map(jovem => {
-        const active = jovem.id === chatTargetId ? "active" : "";
-        const shortName = getProfileInitials(jovem.name);
-        return `
-          <button class="leader-item ${active}" type="button" data-chat-target="true" data-chat-name="${escapeHtml(jovem.name)}" data-chat-id="${jovem.id}">
-            <span class="leader-avatar">${escapeHtml(shortName)}</span>
-            <span class="leader-label"><strong>${escapeHtml(jovem.name)}</strong></span>
-          </button>
-        `;
-     }).join("");
+  document.querySelector("#chatListEyebrow").textContent = isLeader ? "Conversas" : "Escolha alguém";
+  document.querySelector("#chatListTitle").textContent = isLeader ? "Jovens do Next" : "Líderes disponíveis";
+
+  const threads = threadSummaries();
+  const summaryOf = person => {
+    if (isLeader) return threads.get(chatThreadId(person.id, currentUser.id));
+    const both = [false, true].map(anon => threads.get(chatThreadId(currentUser.id, person.id, anon))).filter(Boolean);
+    if (!both.length) return undefined;
+    const last = both.sort((a, b) => b.at - a.at)[0];
+    return { ...last, unread: both.reduce((sum, t) => sum + t.unread, 0) };
+  };
+  const people = (isLeader ? getUsers().filter(u => u.role === "jovem") : chatLeaders())
+    .filter(p => p.name.toLowerCase().includes(chatSearchTerm))
+    .sort(byRecentChat(summaryOf));
+
+  if (people.length && (isLeader ? !chatTargetId : !people.some(p => p.id === chatTargetId))) {
+    selectChatTarget(people[0].id, people[0].name);
   }
 
-  listEl.innerHTML = contactsHTML || `<p class="safety-note">Nenhum contato encontrado.</p>`;
+  listEl.innerHTML = people.map(person => chatItemHtml({
+    attrs: `data-chat-target="true" data-chat-name="${escapeHtml(person.name)}" data-chat-id="${escapeHtml(person.id)}"`,
+    avatar: isLeader ? `<span class="leader-avatar">${escapeHtml(getProfileInitials(person.name))}</span>` : leaderAvatarHtml(person),
+    name: person.name,
+    active: person.id === chatTargetId,
+    summary: summaryOf(person),
+  })).join("") || `<p class="safety-note">Nenhum contato encontrado.</p>`;
 }
 
 function scrollChatToBottom(windowEl, force = false) {
@@ -92,7 +180,10 @@ function renderYoungChat() {
   const anonToggle = document.querySelector(".anon-toggle");
   if (anonToggle) anonToggle.hidden = isLeader;
 
-  const threadId = isLeader ? chatThreadId(chatTargetId, currentUser.id) : chatThreadId(currentUser.id, chatTargetId);
+  const threadId = currentChatThreadId();
+  const anonymous = anonymousMode();
+  const input = document.querySelector("#chatInput");
+  if (input) input.placeholder = anonymous ? "Mensagem anônima" : "Digite uma mensagem";
 
   const messages = getMessages()
     .filter((m) => m.threadId === threadId)
@@ -125,9 +216,12 @@ function renderYoungChat() {
           `;
         })
         .join("")
-    : `<div class="chat-bubble system">Inicie a conversa enviando uma mensagem.</div>`;
+    : `<div class="chat-bubble system">${anonymous
+      ? "Conversa anônima: o líder não vê o seu nome, e ela fica separada da conversa com o seu nome."
+      : "Inicie a conversa enviando uma mensagem."}</div>`;
 
   scrollChatToBottom(chatWindow);
+  if (isReading(threadId, "conversa")) markThreadSeen(threadId);
 }
 
 let currentGroupId = "Geral";
@@ -250,7 +344,7 @@ function renderGroupChat() {
 
   windowEl.innerHTML = orderedMsgs.length ? orderedMsgs.map(msg => {
     const isMine = msg.senderId === currentUser.id;
-    const pinBtn = isLeader ? `<span data-pin-msg="${msg.id}" style="cursor:pointer; font-size: 0.8rem; margin-left: 8px; opacity: 0.6;" title="Fixar/Desfixar Aviso">📌</span>` : '';
+    const pinBtn = isLeader ? `<button type="button" class="pin-btn" data-pin-msg="${escapeHtml(msg.id)}" aria-pressed="${!!msg.isPinned}">📌 ${msg.isPinned ? "Desafixar" : "Fixar"}</button>` : '';
     
     return `
       <div class="chat-bubble ${isMine ? "young" : "leader"}" style="${msg.isPinned ? 'border: 2px solid var(--blue);' : ''}">
@@ -280,30 +374,31 @@ function saveGroupMessage(text) {
   });
 }
 
-function togglePinMessage(msgId) {
+// Um aviso fixado por grupo: fixar outro solta o anterior; tocar no fixado desafixa.
+async function togglePinMessage(msgId) {
   const msgs = getAll("next_group_messages", []);
   const msg = msgs.find(m => m.id === msgId);
   if (!msg) return;
-  
-  msgs.forEach(m => { if (m.groupId === msg.groupId) m.isPinned = false; });
-  msg.isPinned = !msg.isPinned;
-  
-  saveItem("next_group_messages", msg);
+  const changes = msgs.filter(m => m.id !== msgId && m.groupId === msg.groupId && m.isPinned)
+    .map(m => ({ id: m.id, isPinned: false }));
+  changes.push({ id: msg.id, isPinned: !msg.isPinned });
+  const saving = Promise.all(changes.map(change => saveItem("next_group_messages", change)));
   renderGroupChat();
+  if ((await saving).includes(null)) renderGroupChat();
 }
 
 function saveYoungMessage(text) {
   if (!chatTargetName || !chatTargetId) return;
 
   const isLeader = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
-  const anonymous = isLeader ? false : (document.querySelector("#anonymousChat")?.checked || false);
+  const anonymous = anonymousMode();
 
   const leaderId = isLeader ? currentUser.id : chatTargetId;
   const youthId = isLeader ? chatTargetId : currentUser.id;
 
   return saveItem("next_messages", {
     id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    threadId: chatThreadId(youthId, leaderId),
+    threadId: chatThreadId(youthId, leaderId, anonymous),
     leaderId,
     leaderName: isLeader ? currentUser.name : chatTargetName,
     senderId: currentUser.id,
@@ -342,13 +437,14 @@ async function changeUserRole(event) {
 }
 
 // Conversa jovem ↔ líder: chat:<id do jovem>:<id do líder>. O servidor libera a leitura por esses ids.
-function chatThreadId(youthId, leaderId) {
-  return `chat:${youthId}:${leaderId}`;
+// A anônima fica à parte: para o jovem termina em ":anon"; o líder recebe um código no lugar do jovem.
+function chatThreadId(youthId, leaderId, anonymous = false) {
+  return `chat:${youthId}:${leaderId}${anonymous ? ":anon" : ""}`;
 }
 
 function threadParts(threadId) {
-  const [, youthId = "", leaderId = ""] = String(threadId || "").split(":");
-  return { youthId, leaderId };
+  const [, youthId = "", leaderId = "", mode = ""] = String(threadId || "").split(":");
+  return { youthId, leaderId, anonymous: mode === "anon" || youthId.startsWith("anon_") };
 }
 
 function canSeeThread(message) {
@@ -356,61 +452,48 @@ function canSeeThread(message) {
   return LEADER_ROLES.includes(currentUser.role) ? leaderId === currentUser.id : youthId === currentUser.id;
 }
 
+// Nome de quem escreveu como anônimo: só Pastor, Missionária e Admin (o servidor não envia aos demais).
+function anonymousAuthor(record) {
+  if (!canManageAll()) return "";
+  return dbApi.anonName(record.senderId) || (String(record.senderId).startsWith("anon_") ? "" : record.senderName) || "";
+}
+
 function senderLabel(message) {
   if (message.senderId === currentUser.id) return "Você";
-  if (message.anonymous && canManageAll()) return `Anônimo (auditoria: ${message.senderName})`;
-  if (message.anonymous) return "Anônimo";
+  if (message.anonymous) {
+    const author = anonymousAuthor(message);
+    return author ? `Anônimo (auditoria: ${author})` : "Anônimo";
+  }
   return message.senderName || message.leaderName || "Mensagem";
 }
 
 function groupedThreads() {
-  const groups = new Map();
-  getMessages()
-    .filter(canSeeThread)
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .forEach((message) => {
-      if (!groups.has(message.threadId)) {
-        groups.set(message.threadId, {
-          threadId: message.threadId,
-          leaderName: message.leaderName,
-          latest: message,
-          messages: [],
-        });
-      }
-      groups.get(message.threadId).messages.push(message);
-    });
-  return [...groups.values()];
+  return [...threadSummaries().values()].sort((a, b) => b.at - a.at);
 }
 
+// Cada anônimo tem um código curto para o líder distinguir uma conversa da outra.
 function threadParticipantLabel(thread) {
-  const youthMessage = getMessages()
-    .filter((message) => message.threadId === thread.threadId)
-    .find((message) => !["lider", "pastor", "missionaria"].includes(message.senderRole));
-  if (!youthMessage) return senderLabel(thread.latest);
-  return senderLabel(youthMessage);
+  if (thread.anonymous) return `Anônimo ${thread.youthId.slice(-4).toUpperCase()}`;
+  return getUsers().find(u => u.id === thread.youthId)?.name
+    || getMessages().find(m => m.threadId === thread.threadId && m.senderId === thread.youthId)?.senderName || "Jovem";
 }
 
 function renderLeaderInbox() {
   const threads = groupedThreads();
   const threadList = document.querySelector("#threadList");
+  if (!threadList) return;
   if (!selectedThreadId && threads[0]) selectedThreadId = threads[0].threadId;
 
-  threadList.innerHTML = threads.length
-    ? threads
-        .map((thread) => {
-          const participant = threadParticipantLabel(thread);
-          return `
-            <button class="leader-item ${thread.threadId === selectedThreadId ? "active" : ""}" type="button" data-thread="${thread.threadId}">
-              <span class="leader-avatar">${escapeHtml(initials(participant))}</span>
-              <span>
-                <strong>${escapeHtml(participant)}</strong>
-                <span>Para ${escapeHtml(thread.leaderName)} · ${thread.messages.length} msg</span>
-              </span>
-            </button>
-          `;
-        })
-        .join("")
-    : `<div class="chat-bubble system">Nenhuma mensagem recebida ainda.</div>`;
+  threadList.innerHTML = threads.map(thread => {
+    const name = threadParticipantLabel(thread);
+    return chatItemHtml({
+      attrs: `data-thread="${escapeHtml(thread.threadId)}"`,
+      avatar: `<span class="leader-avatar">${thread.anonymous ? "?" : escapeHtml(initials(name))}</span>`,
+      name,
+      active: thread.threadId === selectedThreadId,
+      summary: thread,
+    });
+  }).join("") || `<div class="chat-bubble system">Nenhuma mensagem recebida ainda.</div>`;
 
   renderSelectedThread();
 }
@@ -434,7 +517,7 @@ function renderSelectedThread() {
     .sort((a, b) => a.createdAt - b.createdAt);
 
   title.textContent = `Conversa com ${threadParticipantLabel(thread)}`;
-  meta.textContent = `${orderedMessages.length} mensagens`;
+  meta.textContent = `${orderedMessages.length} ${orderedMessages.length === 1 ? "mensagem" : "mensagens"}`;
   windowEl.innerHTML = orderedMessages
     .map((message) => {
       const isMine = message.senderId === currentUser.id;
@@ -448,6 +531,7 @@ function renderSelectedThread() {
     .join("");
 
   scrollChatToBottom(windowEl);
+  if (isReading(thread.threadId, "mensagens")) markThreadSeen(thread.threadId);
 }
 
 function saveLeaderReply(text) {
@@ -457,7 +541,7 @@ function saveLeaderReply(text) {
   return saveItem("next_messages", {
     id: `msg_${Date.now()}`,
     threadId: thread.threadId,
-    leaderName: thread.leaderName,
+    leaderName: currentUser.name,
     senderId: currentUser.id,
     senderName: currentUser.name,
     senderRole: currentUser.role,

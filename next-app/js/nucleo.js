@@ -708,36 +708,28 @@ function getLastSeenTimestamp() {
   return Number(localStorage.getItem(LAST_SEEN_KEY)) || 0;
 }
 
-function markMessagesAsSeen() {
-  localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
-  updateUnreadBadge();
-}
 
+// Selos do menu: "Conversar" (ou "Jovens", para a liderança) e "Mensagens", a caixa da liderança.
 function updateUnreadBadge() {
-  const lastSeen = getLastSeenTimestamp();
-  const navConversa = document.querySelector('.nav-item[data-target="conversa"]');
-  if (!navConversa) return;
-
-  // Conta mensagens para mim que chegaram depois do último acesso
-  const unread = getMessages().filter(m => {
-    if (m.senderId === currentUser.id) return false; // próprias não contam
-    const { youthId, leaderId } = threadParts(m.threadId);
-    const relevant = LEADER_ROLES.includes(currentUser.role) ? leaderId === currentUser.id : youthId === currentUser.id;
-    return relevant && m.createdAt > lastSeen;
-  }).length;
-
-  // Remove badge anterior (o selo de oração respondida, no mesmo item, é tratado à parte)
-  navConversa.querySelector('.nav-badge:not(.prayer-badge)')?.remove();
-
-  if (unread > 0) {
+  const summaries = [...threadSummaries().values()];
+  const isLeader = LEADER_ROLES.includes(currentUser.role);
+  const total = list => list.reduce((sum, t) => sum + t.unread, 0);
+  const paint = (target, unread) => {
+    const nav = document.querySelector(`.nav-item[data-target="${target}"]`);
+    if (!nav) return;
+    // O selo de oração respondida, no mesmo item, é tratado à parte
+    nav.querySelector('.nav-badge:not(.prayer-badge)')?.remove();
+    if (!unread) return;
     const badge = document.createElement('span');
     badge.className = 'nav-badge';
     badge.textContent = unread > 9 ? '9+' : String(unread);
-    navConversa.appendChild(badge);
-  }
+    nav.appendChild(badge);
+  };
+  // As conversas anônimas só aparecem em Mensagens.
+  paint('conversa', total(isLeader ? summaries.filter(t => !t.anonymous) : summaries));
+  paint('mensagens', isLeader ? total(summaries) : 0);
 }
 
-// ADICIONAR após updateUnreadBadge()
 const LAST_SEEN_PRAYER_KEY = `next_last_seen_prayer:${currentUser?.id}`;
 
 // Oração e Conversar ficam na mesma aba do menu ("Falar com a liderança"): o aviso de
@@ -834,7 +826,8 @@ function setView(target) {
   }
 
   if (target === "conversa") {
-    markMessagesAsSeen();
+    renderChatContacts();
+    renderYoungChat();
     // Garante que o toggle anônimo some para liderança ao abrir a aba
     const isStaff = ["lider", "pastor", "missionaria", "admin"].includes(currentUser.role);
     const anonToggle = document.querySelector(".anon-toggle");
@@ -842,7 +835,7 @@ function setView(target) {
   }
   if (target === "oracao") markPrayerAsSeen();
   if (target === "grupos") { renderGroupList(); renderGroupChat(); renderChecklist(); }
-  if (target === "mensagens") { renderLeaderInbox(); markMessagesAsSeen(); }
+  if (target === "mensagens") renderLeaderInbox();
   if (target === "gestao") renderAdminLists();
   if (target === "jovens") openYouthView();
   if (target === "celula") openCellsView();

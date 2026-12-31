@@ -234,54 +234,81 @@ function giveServoRole(event) {
   renderServoOptions();
 }
 
+// Pendente = sem resposta e ainda não marcado como "Já oramos".
+const isPrayerDone = p => Boolean(p.reply) || p.status === "prayed";
+
+function prayerAdminCardHtml(prayer) {
+  const done = isPrayerDone(prayer);
+  const author = prayer.anonymous ? anonymousAuthor(prayer) : prayer.senderName;
+  const name = prayer.anonymous ? (author ? `${author} (pediu anonimato)` : "Anônimo") : author || "Sem nome";
+  const id = escapeHtml(prayer.id);
+  return `
+    <article class="admin-list-item prayer-card">
+      <div class="prayer-card-head">
+        <strong>${escapeHtml(name)}</strong>
+        <span class="small-badge">${done ? (prayer.reply ? "Respondido" : "Já oramos") : prayer.wantsReply ? "Quer resposta" : "Só oração"}</span>
+      </div>
+      ${prayer.createdAt ? `<small>${new Date(Number(prayer.createdAt)).toLocaleDateString("pt-BR", { day: "2-digit", month: "long" })}</small>` : ""}
+      <p>${escapeHtml(prayer.text)}</p>
+      ${prayer.reply ? `<p class="prayer-card-reply"><b>${escapeHtml(prayer.repliedBy || "Liderança")}:</b> ${escapeHtml(prayer.reply)}</p>` : ""}
+      ${!done && prayer.wantsReply ? `
+        <div class="prayer-reply-row">
+          <input type="text" data-prayer-input="${id}" aria-label="Resposta para ${escapeHtml(name)}" placeholder="Escreva uma resposta..." />
+          <button class="primary-button compact" type="button" data-reply-prayer="${id}">Responder</button>
+        </div>` : ""}
+      ${done && prayer.reply ? "" : `<button class="ghost-button prayer-done-btn" type="button" data-prayer-id="${id}" data-prayer-status="${done ? "" : "prayed"}">${done ? "Voltar para pendentes" : "🙏 Já oramos"}</button>`}
+    </article>`;
+}
+
 function renderPrayerAdminList() {
   if (!canManage()) return;
-  const prayers = getPrayers().filter(p => !p.reply).slice(0, 20);
   const list = document.querySelector("#prayerAdminList");
   if (!list) return;
 
-  if (!prayers.length) {
-    list.innerHTML = `<p class="safety-note">Nenhum pedido de oração pendente. 🙏</p>`;
-    return;
-  }
+  // A tela se redesenha sozinha: guarda o que está sendo digitado e o cursor.
+  const drafts = new Map([...list.querySelectorAll("[data-prayer-input]")].map(i => [i.dataset.prayerInput, i.value]));
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.prayerInput : "";
+  const caret = focused ? document.activeElement.selectionStart : 0;
+  const scroll = list.querySelector(".prayer-scroll")?.scrollTop || 0;
+  const doneOpen = list.querySelector("details")?.open;
 
-  list.innerHTML = prayers.map((prayer) => {
-    const displayName = prayer.anonymous && !canManageAll() ? "Anônimo" : prayer.senderName;
-    const hasReply = prayer.reply;
-    const canReply = canManage() && prayer.wantsReply;
+  // Pendentes: os mais antigos primeiro, para ninguém ficar esquecido.
+  const at = p => Number(p.createdAt) || 0;
+  const pending = getPrayers().filter(p => !isPrayerDone(p)).sort((a, b) => at(a) - at(b));
+  const done = getPrayers().filter(isPrayerDone).sort((a, b) => at(b) - at(a)).slice(0, 30);
 
-    return `
-      <article class="admin-list-item" style="gap: 10px;">
-        <div style="display: flex; justify-content: space-between; align-items: start; gap: 8px;">
-          <strong>${escapeHtml(displayName)}</strong>
-          <span class="small-badge">${prayer.wantsReply ? "Quer resposta" : "Sem resposta"}</span>
-        </div>
-        <p>${escapeHtml(prayer.text)}</p>
-        ${hasReply ? `
-          <div style="background: rgba(47,115,248,0.07); border-left: 3px solid var(--blue); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 4px;">
-            <span class="eyebrow" style="color: var(--blue);">Resposta da liderança</span>
-            <p style="margin: 4px 0 0; font-size: 0.9rem;">${escapeHtml(prayer.reply)}</p>
-          </div>
-        ` : ""}
-        ${canReply ? `
-          <div class="prayer-reply-row">
-            <input type="text"
-              id="reply-${prayer.id}"
-              placeholder="Escreva uma resposta..."
-              style="min-height: 40px; font-size: 0.88rem; padding: 8px 10px;"
-            />
-            <button
-              class="primary-button compact"
-              type="button"
-              data-reply-prayer="${prayer.id}"
-              style="min-height: 40px; padding: 0 14px; font-size: 0.85rem;">
-              Responder
-            </button>
-          </div>
-        ` : ""}
-      </article>
-    `;
-  }).join("");
+  list.innerHTML = `
+    ${pending.length ? `<p class="safety-note">${pending.length} ${pending.length === 1 ? "pedido pendente" : "pedidos pendentes"}, do mais antigo para o mais novo.</p>
+      <div class="prayer-scroll">${pending.map(prayerAdminCardHtml).join("")}</div>`
+      : `<p class="safety-note">Nenhum pedido de oração pendente. 🙏</p>`}
+    ${done.length ? `<details class="prayer-done" ${doneOpen ? "open" : ""}><summary>Últimos atendidos (${done.length})</summary>
+      <div class="prayer-scroll">${done.map(prayerAdminCardHtml).join("")}</div></details>` : ""}`;
+
+  list.querySelectorAll("[data-prayer-input]").forEach(input => {
+    input.value = drafts.get(input.dataset.prayerInput) || "";
+    if (input.dataset.prayerInput === focused) { input.focus({ preventScroll: true }); input.setSelectionRange(caret, caret); }
+  });
+  const scroller = list.querySelector(".prayer-scroll");
+  if (scroller) scroller.scrollTop = scroll;
+}
+
+async function answerPrayer(prayerId, button) {
+  if (!canManage()) return;
+  const input = [...document.querySelectorAll("[data-prayer-input]")].find(i => i.dataset.prayerInput === prayerId);
+  const reply = input?.value.trim();
+  if (!reply) { input?.focus(); return; }
+  button.disabled = true;
+  const saved = await saveItem("next_prayers", { id: prayerId, reply, repliedBy: currentUser.name, repliedById: currentUser.id, repliedAt: Date.now() });
+  renderPrayerAdminList();   // se falhou, o pedido volta para a lista com o texto digitado
+  if (saved) toast("Resposta enviada. 🙏", "success");
+}
+
+async function setPrayerStatus(prayerId, status, button) {
+  if (!canManage()) return;
+  button.disabled = true;
+  const saved = await saveItem("next_prayers", { id: prayerId, status });
+  renderPrayerAdminList();
+  if (saved) toast(status ? "Pedido marcado como orado. 🙏" : "Pedido de volta aos pendentes.", "success");
 }
 
 function renderApplicationsList() {
@@ -481,15 +508,12 @@ function openLeaderChatFor(prayer, anonymous) {
     || leaders.find(l => l.name === prayer.repliedBy) || leaders[0];
   if (!leader) return toast("Nenhum líder disponível no momento.", "warn");
 
-  chatTargetName = leader.name;
-  chatTargetId = leader.id;
-
-  setView("conversa");
-  renderChatContacts();
-  renderYoungChat();
-
+  selectChatTarget(leader.id, leader.name);
   const anonCheckbox = document.querySelector("#anonymousChat");
   if (anonCheckbox) anonCheckbox.checked = !!anonymous;
+  openedThreadId = currentChatThreadId();
+
+  setView("conversa");
 }
 
 function continuePrayerChat(prayerId) {
@@ -537,7 +561,8 @@ function renderMyPrayers() {
         <p style="margin: 4px 0 0; font-size: 0.9rem; font-weight: 700; color: var(--ink);">${escapeHtml(prayer.reply)}</p>
         <span style="font-size: 0.75rem; color: var(--muted);">— ${escapeHtml(prayer.repliedBy || "Liderança")}</span>
       </div>
-    ` : (prayer.wantsReply ? `<p style="font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-style: italic;">Aguardando resposta da liderança...</p>` : "");
+    ` : prayer.status === "prayed" ? `<p style="font-size: 0.85rem; color: var(--blue); font-weight: 700; margin-top: 6px;">🙏 A liderança já orou por você.</p>`
+      : (prayer.wantsReply ? `<p style="font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-style: italic;">Aguardando resposta da liderança...</p>` : "");
 
     const continuePromptHtml = showContinuePrompt ? `
       <div class="prayer-continue-row">

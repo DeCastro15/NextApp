@@ -108,7 +108,7 @@ async function boot() {
   if (supabaseClient) {
     const live = {
       next_scales: () => renderMyScales(),
-      next_messages: () => { renderYoungChat(); renderLeaderInbox(); updateUnreadBadge(); },
+      next_messages: () => { renderChatContacts(); renderYoungChat(); renderLeaderInbox(); updateUnreadBadge(); },
       next_group_messages: () => renderGroupChat(),
       next_week_group_messages: () => renderWeekGroupChat(),
       next_prayers: () => { renderMyPrayers(); updatePrayerBadge(); if (canManage()) renderPrayerAdminList(); },

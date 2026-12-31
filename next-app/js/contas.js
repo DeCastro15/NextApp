@@ -125,6 +125,7 @@ function openPasswordModal(forced = false) {
       </form>
     </section>`;
   document.body.appendChild(box);
+  addPasswordEyes(box);
 
   const close = () => box.remove();
   if (!forced) {

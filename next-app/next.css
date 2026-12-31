@@ -3476,3 +3476,24 @@ details.cell-panel:not([open]):hover { border-color: var(--blue); }
 .product-drop:hover, .product-drop:focus-within { border-color: var(--blue); }
 .product-drop-art { position: absolute; inset: 0; background: center / contain no-repeat; }
 .product-drop-label { position: relative; align-self: end; margin-bottom: 10px; padding: 6px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-size: 0.82rem; font-weight: 700; color: var(--ink); }
+
+/* ── Lista de conversas: última mensagem, horário e não lidas ── */
+.chat-item-main { flex: 1 1 auto; min-width: 0; }
+.leader-item .chat-item-main strong, .chat-item-preview { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item-preview { font-size: 0.8rem; color: var(--muted); }
+.chat-item-side { flex: none; display: grid; justify-items: end; gap: 3px; font-size: 0.72rem; color: var(--muted); }
+.chat-unread { min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 99px; background: var(--blue); color: #fff; font-size: 0.7rem; font-weight: 800; }
+.leader-item.unread .chat-item-preview { color: var(--ink); font-weight: 700; }
+.leader-item.unread .chat-item-side > span { color: var(--blue); font-weight: 700; }
+.pin-btn { flex: none; margin-left: 8px; padding: 4px 8px; border: 0; border-radius: 8px; background: rgba(47,115,248,0.12); color: inherit; font: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+.pin-btn[aria-pressed="true"] { background: var(--blue); color: #fff; }
+
+/* ── Pedidos de oração (Gestão) ── */
+.prayer-scroll { display: grid; gap: 10px; max-height: 460px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.prayer-card { display: grid; gap: 8px; }
+.prayer-card p { margin: 0; overflow-wrap: anywhere; }
+.prayer-card small { color: var(--muted); }
+.prayer-card-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.prayer-card-reply { border-left: 3px solid var(--blue); padding: 6px 12px; background: rgba(47,115,248,0.07); border-radius: 0 6px 6px 0; }
+.prayer-done-btn { justify-self: start; min-height: 40px; }
+.prayer-done summary { cursor: pointer; padding: 10px 0; font-weight: 700; color: var(--muted); }

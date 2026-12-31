@@ -258,8 +258,9 @@ function bindEvents() {
   document.querySelector("#leaderList")?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-chat-target]");
     if (!btn) return;
-    chatTargetName = btn.dataset.chatName;
-    chatTargetId = btn.dataset.chatId;
+    selectChatTarget(btn.dataset.chatId, btn.dataset.chatName);
+    openedThreadId = currentChatThreadId();
+    markThreadSeen(openedThreadId);
     renderChatContacts();
     renderYoungChat();
     const layout = document.querySelector("#conversa .chat-layout");
@@ -268,22 +269,32 @@ function bindEvents() {
     openMobileChat(layout);
   });
 
+  document.querySelector("#anonymousChat")?.addEventListener("change", () => {
+    openedThreadId = currentChatThreadId();
+    markThreadSeen(openedThreadId);
+    renderChatContacts();
+    renderYoungChat();
+  });
+
   document.querySelector("#chatForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.querySelector("#chatInput");
     const text = input.value.trim();
     if (!text) return;
     const sending = saveYoungMessage(text);
+    openedThreadId = currentChatThreadId();
     input.value = "";
     keepTextOnFailure(sending, input, text);
     renderYoungChat();
+    renderChatContacts();
     scrollChatToBottom(document.querySelector("#chatWindow"), true);
   });
 
   document.querySelector("#threadList")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-thread]");
     if (!button) return;
-    selectedThreadId = button.dataset.thread;
+    selectedThreadId = openedThreadId = button.dataset.thread;
+    markThreadSeen(openedThreadId);
     renderLeaderInbox();
     const layout = document.querySelector("#mensagens .chat-layout");
     const head   = document.querySelector("#mensagens .chat-head");
@@ -387,22 +398,10 @@ function bindEvents() {
   const prayerAdminList = document.querySelector("#prayerAdminList");
   if (prayerAdminList) {
     prayerAdminList.addEventListener("click", (event) => {
-      if (!canManage()) return;
-    const btn = event.target.closest("[data-reply-prayer]");
-      if (!btn) return;
-      const prayerId = btn.dataset.replyPrayer;
-      const input = document.querySelector(`#reply-${prayerId}`);
-      const replyText = input?.value?.trim();
-      if (!replyText) return;
-
-      const prayers = getAll("next_prayers", []);
-      const prayer = prayers.find(p => p.id === prayerId);
-      if (!prayer) return;
-
-      saveItem("next_prayers", { ...prayer, reply: replyText, repliedBy: currentUser.name, repliedById: currentUser.id, repliedAt: Date.now() });
-
-      input.value = "";
-      renderPrayerAdminList();
+      const reply = event.target.closest("[data-reply-prayer]");
+      const status = event.target.closest("[data-prayer-status]");
+      if (reply) answerPrayer(reply.dataset.replyPrayer, reply);
+      if (status) setPrayerStatus(status.dataset.prayerId, status.dataset.prayerStatus, status);
     });
   }
 
